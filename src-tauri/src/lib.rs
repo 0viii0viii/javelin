@@ -48,11 +48,14 @@ pub fn run() {
                 .build(app)?;
             Ok(())
         })
-        // 창 닫기(X) → 종료 대신 숨김 (트레이에 상주)
+        // 메인 창 닫기(X) → 종료 대신 숨김 (트레이에 상주).
+        // 알람 팝업 등 다른 창까지 가로채면 close() 가 먹히지 않고 숨은 창이 쌓이므로 라벨을 구분한다.
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
-                let _ = window.hide();
-                api.prevent_close();
+                if window.label() == "main" {
+                    let _ = window.hide();
+                    api.prevent_close();
+                }
             }
         })
         .build(tauri::generate_context!())

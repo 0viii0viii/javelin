@@ -3,11 +3,12 @@ import type { User } from '@supabase/supabase-js';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { useJournal } from '../hooks/useJournal';
 import { useUpdater } from '../hooks/useUpdater';
-import { useTab } from '../hooks/useTab';
-import { TABS, TAB_LABEL } from '../lib/category';
+import { useWorkspace } from '../hooks/useWorkspace';
+import { CONTEXT_LABEL, VIEWS, VIEW_LABEL } from '../lib/category';
 import { DaySection } from './DaySection';
 import { NotesView } from './NotesView';
 import { CalendarButton } from './CalendarButton';
+import { AlarmButton } from './AlarmButton';
 import { ThemeButton } from './ThemeButton';
 import { LoadingScreen } from './LoadingScreen';
 
@@ -36,7 +37,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   } = useJournal(user.id);
 
   const { update, status, install, dismiss } = useUpdater();
-  const { tab, setTab } = useTab();
+  const { context, setContext, view, setView } = useWorkspace();
   const [focusId, setFocusId] = useState<string | null>(null);
   const [pendingScroll, setPendingScroll] = useState<string | null>(null);
   const dayRefs = useRef(new Map<string, HTMLElement>());
@@ -108,16 +109,16 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     }
   }, [days]);
 
-  // 탭 전환 시: 할 일 탭은 '오늘' 섹션을 맨 위로, 노트 탭은 맨 위로
+  // 공간·뷰 전환 시: 할 일은 '오늘' 섹션을 맨 위로, 메모는 맨 위로
   useEffect(() => {
     if (loading) return;
-    if (tab === 'notes') {
+    if (view === 'notes') {
       window.scrollTo(0, 0);
       return;
     }
     const el = dayRefs.current.get(todayStr);
     if (el) el.scrollIntoView({ block: 'start' });
-  }, [tab, loading, todayStr]);
+  }, [context, view, loading, todayStr]);
 
   // 캘린더 점프: 데이터 로드 후 해당 섹션으로 스크롤
   useEffect(() => {
@@ -129,15 +130,14 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     }
   }, [pendingScroll, days]);
 
-  // 탭별 필터: 날짜 섹션은 그대로 두고 항목만 현재 분류로 거른다.
+  // 공간별 필터: 날짜 섹션은 그대로 두고 항목만 현재 공간(업무/일상)으로 거른다.
   const visibleDays = useMemo(
-    () => days.map((d) => ({ ...d, items: d.items.filter((t) => t.category === tab) })),
-    [days, tab],
+    () => days.map((d) => ({ ...d, items: d.items.filter((t) => t.category === context) })),
+    [days, context],
   );
 
   async function handleAdd() {
-    if (tab === 'notes') return;
-    const id = await add(tab);
+    const id = await add(context);
     if (id) setFocusId(id);
   }
 
@@ -168,25 +168,41 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
         </div>
       )}
 
-      <div className="tabbar" role="tablist" aria-label="분류 필터">
-        {TABS.map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            className={`tab tab-${t}${tab === t ? ' active' : ''}`}
-            onClick={() => setTab(t)}
-          >
-            {TAB_LABEL[t]}
-          </button>
-        ))}
+      <div className="topbar">
+        {/* 공간 전환: 업무 ⇄ 일상 (완전히 분리된 두 공간) */}
+        <button
+          type="button"
+          className={`ctx-switch ctx-${context}`}
+          title={`${CONTEXT_LABEL[context === 'work' ? 'life' : 'work']}(으)로 전환`}
+          aria-label={`현재 ${CONTEXT_LABEL[context]} 공간. 눌러서 전환`}
+          onClick={() => setContext(context === 'work' ? 'life' : 'work')}
+        >
+          <span className="ctx-dot" />
+          <span className="ctx-name">{CONTEXT_LABEL[context]}</span>
+          <span className="ctx-swap">⇄</span>
+        </button>
+
+        <div className={`tabbar tabbar-${context}`} role="tablist" aria-label="뷰 선택">
+          {VIEWS.map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="tab"
+              aria-selected={view === v}
+              className={`tab${view === v ? ' active' : ''}`}
+              onClick={() => setView(v)}
+            >
+              {VIEW_LABEL[v]}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="corner-actions">
-        {tab !== 'notes' && (
-          <CalendarButton todayStr={todayStr} tab={tab} onPick={handlePick} fetchMonthCounts={fetchMonthCounts} />
+        {view === 'todos' && (
+          <CalendarButton todayStr={todayStr} tab={context} onPick={handlePick} fetchMonthCounts={fetchMonthCounts} />
         )}
+        <AlarmButton />
         <ThemeButton theme={theme} setTheme={setTheme} />
         <button type="button" className="link" onClick={onLogout}>
           로그아웃
@@ -195,8 +211,8 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
 
       {error && <p className="msg error">{error}</p>}
 
-      {tab === 'notes' ? (
-        <NotesView userId={user.id} />
+      {view === 'notes' ? (
+        <NotesView userId={user.id} category={context} />
       ) : (
       <div className="journal">
         <div ref={sentinelRef} className="sentinel" />

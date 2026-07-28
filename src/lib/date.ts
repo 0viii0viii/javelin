@@ -59,6 +59,22 @@ export function relativeLabel(s: string, todayStr = localTodayStr()): string | n
   return null;
 }
 
+/** 짧은 상대 시각: "방금 · 5분 전 · 3시간 전 · 어제 · 5일 전 · 2026-06-30". */
+const shortDateFmt = new Intl.DateTimeFormat('ko-KR', { month: 'numeric', day: 'numeric' });
+export function relativeTime(iso: string, now = new Date()): string {
+  const then = new Date(iso);
+  const min = Math.floor((now.getTime() - then.getTime()) / 60000);
+  if (min < 1) return '방금';
+  if (min < 60) return `${min}분 전`;
+  const hour = Math.floor(min / 60);
+  if (hour < 24) return `${hour}시간 전`;
+  const day = Math.floor(hour / 24);
+  if (day === 1) return '어제';
+  if (day < 7) return `${day}일 전`;
+  if (then.getFullYear() !== now.getFullYear()) return dateToStr(then);
+  return shortDateFmt.format(then);
+}
+
 /**
  * 달력 그리드용 6주(42칸) 날짜 배열. 일요일 시작.
  * 각 칸은 { str, day, inMonth }.

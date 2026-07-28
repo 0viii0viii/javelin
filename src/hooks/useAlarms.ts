@@ -1,0 +1,114 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+
+export interface Alarm {
+  id: string;
+  message: string;
+  fireAt: number; // epoch ms
+}
+
+const KEY = 'todo.alarms';
+
+function read(): Alarm[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) || '[]');
+    return Array.isArray(raw) ? (raw as Alarm[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** 화면 정중앙에 알람 창을 띄운다 (항상 위, 테두리 없음). */
+function openAlarmWindow(alarm: Alarm) {
+  const w = new WebviewWindow(`alarm-${alarm.id}`, {
+    url: `alarm.html?msg=${encodeURIComponent(alarm.message)}`,
+    width: 520,
+    height: 300,
+    center: true,
+    alwaysOnTop: true,
+    decorations: false,
+    transparent: true,
+    resizable: false,
+    skipTaskbar: true,
+    focus: true,
+    shadow: false,
+    title: '알람',
+  });
+  w.once('tauri://error', (e) => console.error('알람 창 생성 실패', e));
+}
+
+/**
+ * 알람 — "지금부터 N분 뒤" 예약.
+ *
+ * 발화는 setTimeout 이 아니라 1초 틱으로 `fireAt <= now` 를 검사한다.
+ * 창이 트레이에 숨거나 맥이 잠들면 웹뷰 타이머가 억제·정지되는데, 시각 비교 방식이면
+ * 깨어난 직후 바로 울린다 (최악의 경우에도 조금 늦을 뿐 유실되지 않는다).
+ * 목록은 localStorage 에 남겨 재시작 시 복원한다(앱이 꺼진 사이 지나간 알람은 버림).
+ */
+export function useAlarms() {
+  const [alarms, setAlarms] = useState<Alarm[]>(() =>
+    read().filter((a) => a.fireAt > Date.now()),
+  );
+  const [now, setNow] = useState(() => Date.now());
+  const fired = useRef(new Set<string>()); // StrictMode 이중 실행 방지
+
+  // 목록 지속
+  useEffect(() => {
+    localStorage.setItem(KEY, JSON.stringify(alarms));
+  }, [alarms]);
+
+  // 1초 틱 (남은 시간 표시 + 발화 검사)
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  // 시간이 된 알람 발화
+  useEffect(() => {
+    const due = alarms.filter((a) => a.fireAt <= now);
+    if (!due.length) return;
+    for (const a of due) {
+      if (fired.current.has(a.id)) continue;
+      fired.current.add(a.id);
+      openAlarmWindow(a);
+    }
+    setAlarms((prev) => prev.filter((a) => a.fireAt > now));
+  }, [now, alarms]);
+
+  /** 특정 시각(epoch ms)에 예약. 과거면 무시. */
+  const scheduleAt = useCallback((fireAt: number, message: string) => {
+    if (!(fireAt > Date.now())) return;
+    setAlarms((prev) =>
+      [
+        ...prev,
+        { id: crypto.randomUUID(), message: message.trim() || '알람', fireAt },
+      ].sort((a, b) => a.fireAt - b.fireAt),
+    );
+  }, []);
+
+  /** 지금부터 N분 뒤 예약. */
+  const schedule = useCallback(
+    (minutes: number, message: string) => {
+      if (!(minutes > 0)) return;
+      scheduleAt(Date.now() + minutes * 60_000, message);
+    },
+    [scheduleAt],
+  );
+
+  const cancel = useCallback((id: string) => {
+    setAlarms((prev) => prev.filter((a) => a.id !== id));
+  }, []);
+
+  return { alarms, now, schedule, scheduleAt, cancel };
+}
+
+/** 남은 시간: "3분 12초" / "1시간 5분". */
+export function remainingLabel(fireAt: number, now = Date.now()): string {
+  const sec = Math.max(0, Math.round((fireAt - now) / 1000));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) return `${h}시간 ${m}분`;
+  if (m > 0) return `${m}분 ${s}초`;
+  return `${s}초`;
+}

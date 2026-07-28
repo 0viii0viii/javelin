@@ -1,0 +1,113 @@
+/* 화면 정중앙에 뜨는 알람 창 (투명 배경 + 카드) */
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  cursor: pointer;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 10px;
+}
+
+.alarm-card {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 24px 30px;
+  text-align: center;
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, system-ui, sans-serif;
+  color: #f6f1e6;
+  background: #1d1b17;
+  border: 1.5px solid #b8894a;
+  border-radius: 20px;
+  box-shadow: 0 26px 70px -18px rgba(0, 0, 0, 0.7);
+  animation: pop 0.28s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+
+.alarm-card.out {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.alarm-clock {
+  color: #d9a441;
+  animation: tick 1.4s ease-in-out 3;
+}
+
+@keyframes tick {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.12);
+    opacity: 0.75;
+  }
+}
+
+.alarm-msg {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.alarm-meta {
+  margin: 0;
+  font-family: 'Fraunces', serif;
+  font-style: italic;
+  font-size: 14px;
+  color: #a09580;
+}
+
+.alarm-ok {
+  margin-top: 6px;
+  padding: 8px 30px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: #1d1b17;
+  background: #d9a441;
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.16s ease;
+}
+
+.alarm-ok:hover {
+  background: #e8b95a;
+}
+
+.alarm-ok:active {
+  transform: scale(0.97);
+}

@@ -41,8 +41,11 @@ create table if not exists public.notes (
   id         uuid primary key default gen_random_uuid(),
   user_id    uuid not null references auth.users(id) on delete cascade default auth.uid(),
   title      text not null default '',
-  content    text not null default '',  -- tiptap html (투두 항목과 동일 포맷)
+  content    text not null default '',           -- 레거시(구버전 tiptap html)
+  entries    jsonb not null default '[]'::jsonb, -- [{id, k, v, at}] — '키: 값' 줄 목록
   tags       text[] not null default '{}',
+  category   text not null default 'work'        -- 'work'(업무) | 'life'(일상)
+               check (category in ('work', 'life')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -59,4 +62,4 @@ create policy "notes insert own" on public.notes for insert with check (auth.uid
 create policy "notes update own" on public.notes for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "notes delete own" on public.notes for delete using (auth.uid() = user_id);
 
-create index if not exists notes_user_idx on public.notes (user_id, updated_at desc);
+create index if not exists notes_user_cat_idx on public.notes (user_id, category, updated_at desc);

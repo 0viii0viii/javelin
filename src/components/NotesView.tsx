@@ -1,12 +1,23 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
-import { useEditor, EditorContent } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import Link from '@tiptap/extension-link';
-import Placeholder from '@tiptap/extension-placeholder';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { useNotes } from '../hooks/useNotes';
-import { trimTrailingEmpty } from '../lib/html';
-import type { Note } from '../lib/types';
+import { relativeTime } from '../lib/date';
+import type { Category, Note, NoteEntry } from '../lib/types';
+
+/** `키: 값` → {k, v}. 첫 콜론만 구분자 (값에 들어가는 `https://` 를 지키기 위해). */
+function parseEntryLine(line: string): { k: string; v: string } {
+  const i = line.indexOf(':');
+  if (i === -1) return { k: '', v: line.trim() };
+  return { k: line.slice(0, i).trim(), v: line.slice(i + 1).trim() };
+}
+
+function newEntry(line: string): NoteEntry {
+  return { id: crypto.randomUUID(), ...parseEntryLine(line), at: new Date().toISOString() };
+}
+
+function isUrl(v: string): boolean {
+  return /^https?:\/\/\S+$/i.test(v);
+}
 
 /** 디바운스 저장 — 언마운트(모달 닫기·탭 이동) 시 남은 저장을 즉시 플러시해 유실을 막는다. */
 function useDebouncedSave<T>(fn: (value: T) => void, ms: number) {
@@ -31,27 +42,18 @@ function useDebouncedSave<T>(fn: (value: T) => void, ms: number) {
   };
 }
 
-function stripHtml(html: string): string {
-  const tmp = document.createElement('div');
-  tmp.innerHTML = html;
-  return (tmp.textContent || '').trim();
-}
-
-// 링크 클릭 → 시스템 브라우저 (TodoItem 과 동일 동작)
-function handleLinkClick(e: MouseEvent<HTMLDivElement>) {
-  const anchor = (e.target as HTMLElement).closest('a');
-  const href = anchor?.getAttribute('href');
-  if (href) {
-    e.preventDefault();
-    void openUrl(href).catch(() => window.open(href, '_blank'));
-  }
-}
-
-export function NotesView({ userId }: { userId: string }) {
-  const { notes, loading, error, add, update, remove } = useNotes(userId);
+export function NotesView({ userId, category }: { userId: string; category: Category }) {
+  const { notes, loading, error, add, update, remove } = useNotes(userId, category);
   const [query, setQuery] = useState('');
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+
+  // 공간(업무/일상)을 옮기면 검색·태그 필터는 초기화
+  useEffect(() => {
+    setQuery('');
+    setActiveTag(null);
+    setOpenId(null);
+  }, [category]);
 
   const allTags = useMemo(() => {
     const s = new Set<string>();
@@ -78,19 +80,14 @@ export function NotesView({ userId }: { userId: string }) {
 
   return (
     <div className="notes">
-      <div className="notes-toolbar">
-        <input
-          type="search"
-          className="notes-search"
-          placeholder="노트 검색 (제목·태그)"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          spellCheck={false}
-        />
-        <button type="button" className="note-add" onClick={handleAdd}>
-          <span className="plus">＋</span> 새 노트
-        </button>
-      </div>
+      <input
+        type="search"
+        className="notes-search"
+        placeholder="노트 검색 (제목·태그)"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        spellCheck={false}
+      />
 
       {allTags.length > 0 && (
         <div className="tagbar">
@@ -110,28 +107,42 @@ export function NotesView({ userId }: { userId: string }) {
       {error && <p className="msg error">{error}</p>}
 
       <div className="note-grid">
-        {filtered.map((n, i) => {
-          const preview = stripHtml(n.content);
-          return (
-            <button
-              key={n.id}
-              type="button"
-              className="postit"
-              style={{ '--rot': `${((i % 5) - 2) * 0.9}deg` } as React.CSSProperties}
-              onClick={() => setOpenId(n.id)}
-            >
-              <span className="postit-title">{n.title || '제목 없음'}</span>
-              {preview && <span className="postit-preview">{preview}</span>}
-              {n.tags.length > 0 && (
-                <span className="postit-tags">
-                  {n.tags.map((t) => (
-                    <span key={t}>#{t}</span>
-                  ))}
-                </span>
-              )}
-            </button>
-          );
-        })}
+        <button type="button" className="postit-new" onClick={handleAdd}>
+          <span className="postit-new-plus">＋</span>
+          <span className="postit-new-label">새 노트</span>
+        </button>
+
+        {filtered.map((n, i) => (
+          <button
+            key={n.id}
+            type="button"
+            className="postit"
+            style={{ '--rot': `${((i % 5) - 2) * 0.9}deg` } as CSSProperties}
+            onClick={() => setOpenId(n.id)}
+          >
+            <span className="postit-title">{n.title || '제목 없음'}</span>
+            {n.entries.length > 0 && (
+              <span className="postit-preview">
+                {n.entries.slice(0, 3).map((e) => (
+                  <span key={e.id} className="postit-line">
+                    {e.k && <b>{e.k}</b>}
+                    {e.v}
+                  </span>
+                ))}
+                {n.entries.length > 3 && (
+                  <span className="postit-more">＋{n.entries.length - 3}</span>
+                )}
+              </span>
+            )}
+            {n.tags.length > 0 && (
+              <span className="postit-tags">
+                {n.tags.map((t) => (
+                  <span key={t}>#{t}</span>
+                ))}
+              </span>
+            )}
+          </button>
+        ))}
       </div>
 
       {!loading && filtered.length === 0 && (
@@ -157,7 +168,7 @@ export function NotesView({ userId }: { userId: string }) {
 
 interface ModalProps {
   note: Note;
-  onSave: (id: string, patch: Partial<Pick<Note, 'title' | 'content' | 'tags'>>) => void;
+  onSave: (id: string, patch: Partial<Pick<Note, 'title' | 'entries' | 'tags'>>) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
 }
@@ -165,10 +176,11 @@ interface ModalProps {
 function NoteModal({ note, onSave, onDelete, onClose }: ModalProps) {
   const [title, setTitle] = useState(note.title);
   const [tags, setTags] = useState<string[]>(note.tags);
-  const [copied, setCopied] = useState(false);
+  const [entries, setEntries] = useState<NoteEntry[]>(note.entries);
+  const [draft, setDraft] = useState('');
   const saveTitle = useDebouncedSave<string>((t) => onSave(note.id, { title: t }), 500);
   const saveTags = useDebouncedSave<string[]>((t) => onSave(note.id, { tags: t }), 400);
-  const saveContent = useDebouncedSave<string>((c) => onSave(note.id, { content: c }), 600);
+  const saveEntries = useDebouncedSave<NoteEntry[]>((e) => onSave(note.id, { entries: e }), 500);
 
   // Esc 로 닫기
   useEffect(() => {
@@ -179,51 +191,16 @@ function NoteModal({ note, onSave, onDelete, onClose }: ModalProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const editor = useEditor({
-    extensions: [
-      StarterKit.configure({ link: false }),
-      Link.configure({
-        openOnClick: false,
-        autolink: true,
-        HTMLAttributes: { rel: 'noopener noreferrer' },
-      }),
-      Placeholder.configure({ placeholder: '내용을 적어보세요…  (URL 은 자동 링크)' }),
-    ],
-    content: trimTrailingEmpty(note.content || ''),
-    autofocus: note.title ? 'end' : false,
-    editorProps: {
-      attributes: { spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off' },
-    },
-    onUpdate: ({ editor }) => saveContent(trimTrailingEmpty(editor.getHTML())),
-  });
+  function commitEntries(next: NoteEntry[]) {
+    setEntries(next);
+    saveEntries(next);
+  }
 
-  // 내용 복사 — 투두 복사와 동일 (HTML + 플레인 텍스트)
-  async function handleCopy() {
-    const html = trimTrailingEmpty(editor?.getHTML() ?? note.content);
-    const text = stripHtml(html);
-    if (!text) return;
-    try {
-      if (typeof ClipboardItem !== 'undefined' && navigator.clipboard.write) {
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            'text/html': new Blob([html], { type: 'text/html' }),
-            'text/plain': new Blob([text], { type: 'text/plain' }),
-          }),
-        ]);
-      } else {
-        await navigator.clipboard.writeText(text);
-      }
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1200);
-    } catch {
-      try {
-        await navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1200);
-      } catch {
-        /* 클립보드 실패 시 무시 */
-      }
-    }
+  function addDraft() {
+    const line = draft.trim();
+    setDraft('');
+    if (!line) return;
+    commitEntries([...entries, newEntry(line)]);
   }
 
   return (
@@ -246,25 +223,7 @@ function NoteModal({ note, onSave, onDelete, onClose }: ModalProps) {
               saveTitle(e.target.value);
             }}
           />
-          <button
-            type="button"
-            className={`act copy${copied ? ' copied' : ''}`}
-            aria-label={copied ? '복사됨' : '내용 복사'}
-            title={copied ? '복사됨' : '내용 복사'}
-            onClick={handleCopy}
-          >
-            {copied ? (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 6 9 17l-5-5" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="9" y="9" width="11" height="11" rx="2" />
-                <path d="M5 15V5a2 2 0 0 1 2-2h10" />
-              </svg>
-            )}
-          </button>
-          <button type="button" className="act del" aria-label="노트 삭제" title="삭제" onClick={() => onDelete(note.id)}>
+          <button type="button" className="act del" aria-label="노트 삭제" title="노트 삭제" onClick={() => onDelete(note.id)}>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
             </svg>
@@ -274,9 +233,34 @@ function NoteModal({ note, onSave, onDelete, onClose }: ModalProps) {
           </button>
         </header>
 
-        <div className="item-body note-modal-body" onClick={handleLinkClick}>
-          <EditorContent editor={editor} className="editor" />
+        <div className="entry-list">
+          {entries.map((e) => (
+            <EntryRow
+              key={e.id}
+              entry={e}
+              onChange={(patch) =>
+                commitEntries(entries.map((x) => (x.id === e.id ? { ...x, ...patch } : x)))
+              }
+              onDelete={() => commitEntries(entries.filter((x) => x.id !== e.id))}
+            />
+          ))}
+          {entries.length === 0 && <p className="entry-empty">아래에 `키: 값` 형식으로 추가하세요</p>}
         </div>
+
+        <input
+          className="entry-draft"
+          value={draft}
+          placeholder="gitlab: glpat-xxxxx   (Enter 로 추가)"
+          spellCheck={false}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              addDraft();
+            }
+          }}
+          onBlur={addDraft}
+        />
 
         <TagRow
           tags={tags}
@@ -286,6 +270,85 @@ function NoteModal({ note, onSave, onDelete, onClose }: ModalProps) {
           }}
         />
       </div>
+    </div>
+  );
+}
+
+function EntryRow({
+  entry,
+  onChange,
+  onDelete,
+}: {
+  entry: NoteEntry;
+  onChange: (patch: Partial<Pick<NoteEntry, 'k' | 'v'>>) => void;
+  onDelete: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    if (!entry.v) return;
+    try {
+      await navigator.clipboard.writeText(entry.v);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1200);
+    } catch {
+      /* 클립보드 실패 시 무시 */
+    }
+  }
+
+  return (
+    <div className="entry-row">
+      <div className="entry-main">
+        <input
+          className="entry-key"
+          value={entry.k}
+          placeholder="키"
+          spellCheck={false}
+          onChange={(e) => onChange({ k: e.target.value })}
+        />
+        <input
+          className="entry-val"
+          value={entry.v}
+          placeholder="값"
+          spellCheck={false}
+          onChange={(e) => onChange({ v: e.target.value })}
+        />
+      </div>
+      <span className="entry-at" title={new Date(entry.at).toLocaleString('ko-KR')}>
+        {relativeTime(entry.at)}
+      </span>
+      {isUrl(entry.v) && (
+        <button
+          type="button"
+          className="act entry-open"
+          title="브라우저로 열기"
+          aria-label="열기"
+          onClick={() => void openUrl(entry.v).catch(() => window.open(entry.v, '_blank'))}
+        >
+          ↗
+        </button>
+      )}
+      <button
+        type="button"
+        className={`act entry-copy${copied ? ' copied' : ''}`}
+        title={copied ? '복사됨' : '값 복사'}
+        aria-label={copied ? '복사됨' : '값 복사'}
+        onClick={copy}
+      >
+        {copied ? (
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="9" y="9" width="11" height="11" rx="2" />
+            <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+          </svg>
+        )}
+      </button>
+      <button type="button" className="act entry-del" aria-label="항목 삭제" onClick={onDelete}>
+        ×
+      </button>
     </div>
   );
 }
