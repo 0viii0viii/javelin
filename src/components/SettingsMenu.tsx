@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { listen } from '@tauri-apps/api/event';
 import { useAlarms } from '../hooks/useAlarms';
 import { CONTEXT_LABEL, type Context, type View } from '../lib/category';
 import { THEME_LABEL, type Theme } from '../lib/theme';
@@ -113,6 +114,17 @@ export function SettingsMenu({
   // 알람 상태는 여기 하나만 둔다 (인스턴스가 둘이면 알람이 두 번 울린다)
   const { alarms, now, schedule, scheduleAt, cancel } = useAlarms();
   const { zoom, setZoom, step: zoomStep, reset: zoomReset } = useZoom();
+
+  // 알람 창의 '다시 알림' — 알람 목록을 가진 여기서 다시 예약한다
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listen<{ message: string; minutes: number }>('alarm-snooze', (e) => {
+      schedule(e.payload.minutes, e.payload.message);
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => unlisten?.();
+  }, [schedule]);
 
   function close() {
     setOpen(false);

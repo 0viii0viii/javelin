@@ -1,3 +1,6 @@
+/** 반복 규칙 — 완료 시 다음 회차가 생긴다. */
+export type RepeatRule = 'daily' | 'weekdays' | 'weekly' | 'monthly';
+
 /** 할 일 분류: 업무 / 일상. */
 export type Category = 'work' | 'life';
 
@@ -13,6 +16,8 @@ export interface Todo {
   sort_order: number;
   category: Category;
   remind_at: string | null;
+  due_date: string | null; // YYYY-MM-DD
+  repeat: RepeatRule | null;
 }
 
 /** 화면용 Todo — carried_over 는 클라이언트가 계산해 붙인 파생 플래그. */

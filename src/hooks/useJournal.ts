@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { addDays, dateToStr, dayStartISO, localTodayStr } from '../lib/date';
-import type { Category, Todo, TodoView } from '../lib/types';
+import { addDays, dateToStr, dayStartISO, localTodayStr, nextOccurrence } from '../lib/date';
+import type { Category, RepeatRule, Todo, TodoView } from '../lib/types';
 
 export interface DaySection {
   dateStr: string;
@@ -88,7 +88,14 @@ export function useJournal(userId: string | undefined) {
     let d = todayStr;
     while (d >= fromDate) {
       const dayCompleted = (byDate.get(d) ?? []).map(toView);
-      const items = d === todayStr ? [...incomplete.map(toView), ...dayCompleted] : dayCompleted;
+      const items =
+        d === todayStr
+          ? [
+              // 미래 날짜로 예약된 항목(반복의 다음 회차 등)은 그 날이 되기 전엔 보이지 않는다
+              ...incomplete.filter((t) => t.target_date <= todayStr).map(toView),
+              ...dayCompleted,
+            ]
+          : dayCompleted;
       sections.push({ dateStr: d, items });
       d = addDays(d, -1);
     }
@@ -176,9 +183,37 @@ export function useJournal(userId: string | undefined) {
         setError(error.message);
         return;
       }
+
+      // 반복 항목을 '완료'하면 다음 회차를 만들어 둔다 (해제할 때는 만들지 않는다).
+      if (!todo.done && todo.repeat) {
+        const next = nextOccurrence(todo.target_date, todo.repeat, todayStr);
+        // 완료 → 해제 → 완료를 반복해도 회차가 겹쳐 쌓이지 않게 먼저 확인한다
+        const { data: dup } = await supabase
+          .from('todos')
+          .select('id')
+          .eq('done', false)
+          .eq('target_date', next)
+          .eq('content', todo.content)
+          .eq('category', todo.category)
+          .limit(1);
+        if (dup?.length) {
+          await load();
+          return;
+        }
+        const { error: repeatError } = await supabase.from('todos').insert({
+          content: todo.content,
+          target_date: next,
+          sort_order: todo.sort_order,
+          category: todo.category,
+          repeat: todo.repeat,
+          due_date: todo.due_date ? next : null, // 마감일도 같이 밀어준다
+        });
+        if (repeatError) setError(repeatError.message);
+      }
+
       await load();
     },
-    [load],
+    [load, todayStr],
   );
 
   const remove = useCallback(
@@ -192,6 +227,22 @@ export function useJournal(userId: string | undefined) {
     },
     [load],
   );
+
+  /** 마감일 설정/해제 (YYYY-MM-DD 또는 null). */
+  const setDue = useCallback(async (id: string, due_date: string | null) => {
+    setIncomplete((prev) => prev.map((t) => (t.id === id ? { ...t, due_date } : t)));
+    setCompleted((prev) => prev.map((t) => (t.id === id ? { ...t, due_date } : t)));
+    const { error } = await supabase.from('todos').update({ due_date }).eq('id', id);
+    if (error) setError(error.message);
+  }, []);
+
+  /** 반복 규칙 설정/해제. */
+  const setRepeat = useCallback(async (id: string, repeat: RepeatRule | null) => {
+    setIncomplete((prev) => prev.map((t) => (t.id === id ? { ...t, repeat } : t)));
+    setCompleted((prev) => prev.map((t) => (t.id === id ? { ...t, repeat } : t)));
+    const { error } = await supabase.from('todos').update({ repeat }).eq('id', id);
+    if (error) setError(error.message);
+  }, []);
 
   /** 이 항목에 알림 걸기/해제 (ISO 문자열 또는 null). */
   const setReminder = useCallback(async (id: string, remind_at: string | null) => {
@@ -244,7 +295,9 @@ export function useJournal(userId: string | undefined) {
         counts[d] = (counts[d] ?? 0) + 1;
       }
       if (startStr <= todayStr && todayStr < endStr) {
-        const todayIncomplete = incomplete.filter((t) => t.category === category).length;
+        const todayIncomplete = incomplete.filter(
+          (t) => t.category === category && t.target_date <= todayStr,
+        ).length;
         counts[todayStr] = (counts[todayStr] ?? 0) + todayIncomplete;
       }
       return counts;
@@ -267,6 +320,8 @@ export function useJournal(userId: string | undefined) {
     reorder,
     setCategory,
     setReminder,
+    setDue,
+    setRepeat,
     fetchMonthCounts,
   };
 }

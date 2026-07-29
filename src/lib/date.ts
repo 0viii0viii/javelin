@@ -75,6 +75,52 @@ export function relativeTime(iso: string, now = new Date()): string {
   return shortDateFmt.format(then);
 }
 
+/** 마감일 D-day 라벨: "D-DAY" · "D-3" · "D+2"(지남). */
+export function ddayLabel(due: string, todayStr = localTodayStr()): string {
+  const diff = Math.round(
+    (strToDate(due).getTime() - strToDate(todayStr).getTime()) / 86_400_000,
+  );
+  if (diff === 0) return 'D-DAY';
+  return diff > 0 ? `D-${diff}` : `D+${-diff}`;
+}
+
+/** 마감이 지났거나 오늘인지 (배지를 붉게 칠할 기준). */
+export function isDueUrgent(due: string, todayStr = localTodayStr()): boolean {
+  return due <= todayStr;
+}
+
+/**
+ * 반복 규칙에 따른 다음 회차 날짜.
+ * 밀린 항목(과거 target_date)을 완료해도 과거 날짜가 다시 생기지 않도록,
+ * 오늘보다 뒤가 될 때까지 규칙을 반복 적용한다.
+ */
+export function nextOccurrence(
+  from: string,
+  rule: 'daily' | 'weekdays' | 'weekly' | 'monthly',
+  todayStr = localTodayStr(),
+): string {
+  let d = from;
+  let guard = 0;
+  do {
+    if (rule === 'daily') d = addDays(d, 1);
+    else if (rule === 'weekly') d = addDays(d, 7);
+    else if (rule === 'weekdays') {
+      do {
+        d = addDays(d, 1);
+      } while ([0, 6].includes(strToDate(d).getDay())); // 토·일 건너뜀
+    } else {
+      // 매월 같은 날. 말일이 없는 달(2/31 등)은 그 달의 마지막 날로 맞춘다.
+      const base = strToDate(d);
+      const day = base.getDate();
+      const t = new Date(base.getFullYear(), base.getMonth() + 1, 1);
+      const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+      t.setDate(Math.min(day, last));
+      d = dateToStr(t);
+    }
+  } while (d <= todayStr && ++guard < 400);
+  return d;
+}
+
 /**
  * 달력 그리드용 6주(42칸) 날짜 배열. 일요일 시작.
  * 각 칸은 { str, day, inMonth }.

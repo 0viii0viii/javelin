@@ -19,7 +19,7 @@ import {
 import { CSS } from '@dnd-kit/utilities';
 import { dayLabel, relativeLabel } from '../lib/date';
 import type { DaySection as DaySectionData } from '../hooks/useJournal';
-import type { TodoView } from '../lib/types';
+import type { RepeatRule, TodoView } from '../lib/types';
 import { TodoItem } from './TodoItem';
 
 interface Props {
@@ -33,6 +33,8 @@ interface Props {
   onSave: (id: string, html: string) => void;
   onReorder: (orderedIds: string[]) => void;
   onRemind: (id: string, iso: string | null) => void;
+  onDue: (id: string, date: string | null) => void;
+  onRepeat: (id: string, rule: RepeatRule | null) => void;
   onEnter: (afterId: string) => void;
   onEmptyBackspace: (id: string, prevId: string | undefined) => void;
 }
@@ -46,6 +48,8 @@ interface RowProps {
   onSave: (id: string, html: string) => void;
   onMove: (id: string, dir: -1 | 1) => void;
   onRemind: (id: string, iso: string | null) => void;
+  onDue: (id: string, date: string | null) => void;
+  onRepeat: (id: string, rule: RepeatRule | null) => void;
   onEnter: (afterId: string) => void;
   onEmptyBackspace: (id: string) => void;
 }
@@ -109,6 +113,8 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
     onSave,
     onReorder,
     onRemind,
+    onDue,
+    onRepeat,
     onEnter,
     onEmptyBackspace,
   },
@@ -179,6 +185,8 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
                     onSave={onSave}
                     onMove={moveItem}
                     onRemind={onRemind}
+                    onDue={onDue}
+                    onRepeat={onRepeat}
                     onEnter={onEnter}
                     onEmptyBackspace={(id) => onEmptyBackspace(id, incomplete[i - 1]?.id)}
                   />

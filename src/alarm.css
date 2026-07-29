@@ -109,8 +109,30 @@ body {
   color: var(--meta);
 }
 
-.alarm-ok {
+.alarm-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin-top: 4px;
+}
+
+.alarm-snooze {
+  padding: 8px 16px;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: none;
+  border: 1px solid var(--card-line);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.alarm-snooze:hover {
+  background: rgba(127, 127, 127, 0.14);
+}
+
+.alarm-ok {
   padding: 8px 28px;
   font-family: inherit;
   font-size: 13.5px;

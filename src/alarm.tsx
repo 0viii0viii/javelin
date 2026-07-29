@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { emit } from '@tauri-apps/api/event';
 import { applyZoom, readZoom } from './hooks/useZoom';
 import './alarm.css';
 
@@ -46,6 +47,12 @@ function AlarmOverlay() {
     void getCurrentWindow().close();
   }
 
+  /** 다시 알림 — 예약은 메인 창(알람 목록을 가진 쪽)에 맡긴다. */
+  function snooze(minutes: number) {
+    void emit('alarm-snooze', { message, minutes });
+    dismiss();
+  }
+
   useEffect(() => {
     applyZoom(readZoom());
     beep();
@@ -70,9 +77,31 @@ function AlarmOverlay() {
       </div>
       <p className="alarm-msg">{message}</p>
       <p className="alarm-meta">{at}</p>
-      <button type="button" className="alarm-ok" onClick={dismiss}>
-        확인
-      </button>
+      <div className="alarm-actions">
+        <button
+          type="button"
+          className="alarm-snooze"
+          onClick={(e) => {
+            e.stopPropagation();
+            snooze(5);
+          }}
+        >
+          5분 뒤
+        </button>
+        <button
+          type="button"
+          className="alarm-snooze"
+          onClick={(e) => {
+            e.stopPropagation();
+            snooze(10);
+          }}
+        >
+          10분 뒤
+        </button>
+        <button type="button" className="alarm-ok" onClick={dismiss}>
+          확인
+        </button>
+      </div>
     </div>
   );
 }

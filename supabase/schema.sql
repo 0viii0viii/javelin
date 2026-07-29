@@ -13,6 +13,9 @@ create table if not exists public.todos (
   completed_at timestamptz,                    -- 완료 시 now(), 해제 시 null
   sort_order   integer not null default 0,     -- 미완료 항목 수동 정렬 순서
   remind_at    timestamptz,                    -- 이 항목에 걸린 알림 시각 (울리면 null 로 정리)
+  due_date     date,                           -- 마감일 (D-day 배지)
+  repeat       text                            -- 반복 규칙 — 완료하면 다음 회차를 자동 생성
+                 check (repeat in ('daily', 'weekdays', 'weekly', 'monthly')),
   category     text not null default 'work'    -- 'work'(업무) | 'life'(일상)
                  check (category in ('work', 'life'))
 );

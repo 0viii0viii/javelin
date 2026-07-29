@@ -1113,6 +1113,183 @@ body {
   color: var(--red);
 }
 
+/* 반복 · 마감 배지 */
+.badge.repeat {
+  color: var(--soft);
+  border-color: var(--line-2);
+  background: none;
+  font-size: 11px;
+  padding: 1px 5px;
+}
+
+.badge.due {
+  color: var(--soft);
+  border-color: var(--line-2);
+  background: none;
+}
+
+.badge.due.urgent {
+  color: var(--red);
+  border-color: var(--red-line);
+  background: var(--red-bg);
+}
+
+/* 항목 일정 (알림·마감일·반복) */
+.sched {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.sched-btn.on {
+  opacity: 1;
+  color: var(--amber);
+}
+
+.sched-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 25;
+  width: 224px;
+  padding: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  box-shadow: var(--shadow-pop);
+}
+
+.sched-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 6px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.sched-label:not(:first-child) {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+
+.sched-cur {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--amber);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.sched-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+
+.sched-repeats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.sched-chip {
+  padding: 5px 8px;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  color: var(--soft);
+  background: none;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.sched-chip:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--line-3);
+}
+
+.sched-chip.on {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-bg);
+}
+
+.sched-chip:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.sched-time {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 6px;
+}
+
+.sched-time .alarm-hh,
+.sched-time .alarm-mm {
+  width: 36px;
+  font-size: 13px;
+  padding: 3px 0;
+}
+
+.sched-ok {
+  flex: 1;
+  margin-left: 4px;
+  padding: 5px 0;
+  font-family: var(--font-ui);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-ink);
+  background: var(--accent);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.sched-x {
+  background: none;
+  border: none;
+  color: var(--faint);
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.sched-x:hover {
+  color: var(--red);
+}
+
+.sched-date {
+  width: 100%;
+  margin-top: 6px;
+  padding: 5px 8px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink);
+  background: var(--field-2);
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+}
+
+.sched-date:focus {
+  outline: none;
+  border-color: var(--accent-line);
+}
+
+.sched-note {
+  margin: 8px 0 0;
+  font-size: 10px;
+  color: var(--faint);
+}
+
 /* 항목 알림 */
 .remind {
   position: relative;

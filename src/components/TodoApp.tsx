@@ -36,6 +36,8 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     remove,
     reorder,
     setReminder,
+    setDue,
+    setRepeat,
     fetchMonthCounts,
   } = useJournal(user.id);
 
@@ -266,6 +268,8 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
               onSave={updateContent}
               onReorder={reorder}
               onRemind={setReminder}
+              onDue={setDue}
+              onRepeat={setRepeat}
               onEnter={handleEnter}
               onEmptyBackspace={handleEmptyBackspace}
             />

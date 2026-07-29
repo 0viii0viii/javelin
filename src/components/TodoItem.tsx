@@ -13,8 +13,9 @@ import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { trimTrailingEmpty } from '../lib/html';
-import { RemindButton } from './RemindButton';
-import type { TodoView } from '../lib/types';
+import { ScheduleButton } from './ScheduleButton';
+import { ddayLabel, isDueUrgent } from '../lib/date';
+import type { RepeatRule, TodoView } from '../lib/types';
 
 interface Props {
   todo: TodoView;
@@ -25,6 +26,8 @@ interface Props {
   onDelete: (id: string) => void;
   onSave: (id: string, html: string) => void;
   onRemind?: (id: string, iso: string | null) => void;
+  onDue?: (id: string, date: string | null) => void;
+  onRepeat?: (id: string, rule: RepeatRule | null) => void;
   /** 편집 중 Enter — 바로 아래에 새 할 일을 만들고 그리로 포커스. */
   onEnter?: (id: string) => void;
   /** 빈 항목에서 Backspace — 항목을 지우고 위 항목으로 포커스. */
@@ -44,7 +47,7 @@ function handleLinkClick(e: MouseEvent<HTMLDivElement>) {
 }
 
 export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
-  { todo, index, editable, autoFocus, onToggle, onDelete, onSave, onRemind, onEnter, onEmptyBackspace, style, dragHandle },
+  { todo, index, editable, autoFocus, onToggle, onDelete, onSave, onRemind, onDue, onRepeat, onEnter, onEmptyBackspace, style, dragHandle },
   ref,
 ) {
   const [copied, setCopied] = useState(false);
@@ -111,8 +114,28 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
         <span className="badge" title={`원래 날짜: ${todo.target_date}`}>이월</span>
       )}
 
-      {onRemind && !todo.done && (
-        <RemindButton remindAt={todo.remind_at} onSet={(iso) => onRemind(todo.id, iso)} />
+      {todo.repeat && (
+        <span className="badge repeat" title="반복 항목">↻</span>
+      )}
+
+      {todo.due_date && (
+        <span
+          className={`badge due${isDueUrgent(todo.due_date) ? ' urgent' : ''}`}
+          title={`마감: ${todo.due_date}`}
+        >
+          {ddayLabel(todo.due_date)}
+        </span>
+      )}
+
+      {onRemind && onDue && onRepeat && !todo.done && (
+        <ScheduleButton
+          remindAt={todo.remind_at}
+          dueDate={todo.due_date}
+          repeat={todo.repeat}
+          onRemind={(iso) => onRemind(todo.id, iso)}
+          onDue={(d) => onDue(todo.id, d)}
+          onRepeat={(r) => onRepeat(todo.id, r)}
+        />
       )}
 
       <button
