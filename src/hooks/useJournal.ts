@@ -106,11 +106,35 @@ export function useJournal(userId: string | undefined) {
   }, []);
 
   // ---- 변경 작업 ----
+  /**
+   * 새 항목 추가. afterId 를 주면 그 항목 '바로 아래'에 끼워 넣는다(뒤 항목들의 sort_order 를 한 칸씩 민다).
+   * 없으면 맨 아래로.
+   */
   const add = useCallback(
-    async (category: Category): Promise<string | undefined> => {
+    async (category: Category, afterId?: string): Promise<string | undefined> => {
       if (!userId) return;
-      // 맨 아래로: 현재 미완료 중 최대 sort_order + 1
-      const nextOrder = incomplete.reduce((m, t) => Math.max(m, t.sort_order + 1), 0);
+      const idx = afterId ? incomplete.findIndex((t) => t.id === afterId) : -1;
+      const nextOrder =
+        idx === -1
+          ? incomplete.reduce((m, t) => Math.max(m, t.sort_order + 1), 0)
+          : incomplete[idx].sort_order + 1;
+
+      // 중간에 끼우는 경우에만 뒤쪽을 민다
+      if (idx !== -1) {
+        const shifted = await Promise.all(
+          incomplete
+            .slice(idx + 1)
+            .map((t) =>
+              supabase.from('todos').update({ sort_order: t.sort_order + 1 }).eq('id', t.id),
+            ),
+        );
+        const failed = shifted.find((r) => r.error);
+        if (failed?.error) {
+          setError(failed.error.message);
+          return;
+        }
+      }
+
       const { data, error } = await supabase
         .from('todos')
         .insert({ target_date: todayStr, sort_order: nextOrder, category })
@@ -168,6 +192,14 @@ export function useJournal(userId: string | undefined) {
     },
     [load],
   );
+
+  /** 이 항목에 알림 걸기/해제 (ISO 문자열 또는 null). */
+  const setReminder = useCallback(async (id: string, remind_at: string | null) => {
+    setIncomplete((prev) => prev.map((t) => (t.id === id ? { ...t, remind_at } : t)));
+    setCompleted((prev) => prev.map((t) => (t.id === id ? { ...t, remind_at } : t)));
+    const { error } = await supabase.from('todos').update({ remind_at }).eq('id', id);
+    if (error) setError(error.message);
+  }, []);
 
   // 드래그 재정렬: 낙관적으로 로컬 순서를 바꾸고 sort_order 를 일괄 저장.
   // orderedVisibleIds 는 현재 탭에서 '보이는' 미완료 항목의 새 순서.
@@ -234,6 +266,7 @@ export function useJournal(userId: string | undefined) {
     remove,
     reorder,
     setCategory,
+    setReminder,
     fetchMonthCounts,
   };
 }

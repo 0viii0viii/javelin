@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { THEME_KEY, normalizeTheme } from '../lib/theme';
 
 export interface Alarm {
   id: string;
@@ -18,10 +19,11 @@ function read(): Alarm[] {
   }
 }
 
-/** 화면 정중앙에 알람 창을 띄운다 (항상 위, 테두리 없음). */
-function openAlarmWindow(alarm: Alarm) {
-  const w = new WebviewWindow(`alarm-${alarm.id}`, {
-    url: `alarm.html?msg=${encodeURIComponent(alarm.message)}`,
+/** 화면 정중앙에 알람 창을 띄운다 (항상 위, 테두리 없음). 할 일 알림도 이걸 쓴다. */
+export function openAlarmWindow(message: string) {
+  const theme = normalizeTheme(localStorage.getItem(THEME_KEY));
+  const w = new WebviewWindow(`alarm-${crypto.randomUUID()}`, {
+    url: `alarm.html?msg=${encodeURIComponent(message)}&theme=${theme}`,
     width: 520,
     height: 300,
     center: true,
@@ -70,7 +72,7 @@ export function useAlarms() {
     for (const a of due) {
       if (fired.current.has(a.id)) continue;
       fired.current.add(a.id);
-      openAlarmWindow(a);
+      openAlarmWindow(a.message);
     }
     setAlarms((prev) => prev.filter((a) => a.fireAt > now));
   }, [now, alarms]);

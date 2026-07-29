@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { DEFAULT_THEME, THEME_KEY } from '../lib/theme';
+import { THEME_KEY, normalizeTheme } from '../lib/theme';
 
 /** 테마 상태 — data-theme 속성 + localStorage 로 지속. */
 export function useTheme() {
-  const [theme, setThemeState] = useState<string>(
-    () => localStorage.getItem(THEME_KEY) || DEFAULT_THEME,
+  const [theme, setThemeState] = useState<string>(() =>
+    normalizeTheme(localStorage.getItem(THEME_KEY)),
   );
 
   useEffect(() => {

@@ -1,15 +1,17 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { listen } from '@tauri-apps/api/event';
 import { useJournal } from '../hooks/useJournal';
 import { useUpdater } from '../hooks/useUpdater';
 import { useWorkspace } from '../hooks/useWorkspace';
-import { CONTEXT_LABEL, VIEWS, VIEW_LABEL } from '../lib/category';
+import { useTrayMenu } from '../hooks/useTrayMenu';
+import { useReminders } from '../hooks/useReminders';
+import { openQuickWindow, useHotkey } from '../hooks/useHotkey';
+import { VIEWS, VIEW_LABEL } from '../lib/category';
 import { DaySection } from './DaySection';
 import { NotesView } from './NotesView';
-import { CalendarButton } from './CalendarButton';
-import { AlarmButton } from './AlarmButton';
-import { ThemeButton } from './ThemeButton';
+import { SettingsMenu } from './SettingsMenu';
 import { LoadingScreen } from './LoadingScreen';
 
 interface Props {
@@ -33,10 +35,13 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     toggle,
     remove,
     reorder,
+    setReminder,
     fetchMonthCounts,
   } = useJournal(user.id);
 
   const { update, status, install, dismiss } = useUpdater();
+  // 전역 단축키는 여기 한 번만 등록한다 (인스턴스가 둘이면 서로 등록을 해제한다)
+  const { hotkey, setHotkey, status: hotkeyStatus, error: hotkeyError } = useHotkey();
   const { context, setContext, view, setView } = useWorkspace();
   const [focusId, setFocusId] = useState<string | null>(null);
   const [pendingScroll, setPendingScroll] = useState<string | null>(null);
@@ -70,6 +75,15 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       document.removeEventListener('visibilitychange', onVisible);
       unlisten?.();
     };
+  }, [refetch]);
+
+  // 빠른 추가 창에서 항목이 들어오면 바로 반영
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    void listen('todo-added', () => void refetch()).then((fn) => {
+      unlisten = fn;
+    });
+    return () => unlisten?.();
   }, [refetch]);
 
   // 무한 스크롤: 맨 위 sentinel 이 보이면 과거 더 로드 (위로 스크롤)
@@ -136,9 +150,36 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     [days, context],
   );
 
+  // 트레이 메뉴: 오늘 미완료 (현재 공간)
+  const todayOpen = useMemo(
+    () => visibleDays.find((d) => d.dateStr === todayStr)?.items.filter((t) => !t.done) ?? [],
+    [visibleDays, todayStr],
+  );
+  useTrayMenu(todayOpen, toggle, openQuickWindow);
+
+  // 할 일에 걸린 알림 발화 (공간과 무관하게 전부 감시)
+  const allOpen = useMemo(
+    () => days.find((d) => d.dateStr === todayStr)?.items.filter((t) => !t.done) ?? [],
+    [days, todayStr],
+  );
+  const clearReminder = useCallback((id: string) => void setReminder(id, null), [setReminder]);
+  useReminders(allOpen, clearReminder);
+
   async function handleAdd() {
     const id = await add(context);
     if (id) setFocusId(id);
+  }
+
+  /** 편집 중 Enter — 방금 적던 항목 바로 아래에 새 항목을 만들고 포커스를 넘긴다. */
+  async function handleEnter(afterId: string) {
+    const id = await add(context, afterId);
+    if (id) setFocusId(id);
+  }
+
+  /** 빈 항목에서 Backspace — 항목을 지우고 위 항목 끝으로 커서를 옮긴다. */
+  function handleEmptyBackspace(id: string, prevId: string | undefined) {
+    void remove(id);
+    if (prevId) setFocusId(prevId);
   }
 
   function handlePick(dateStr: string) {
@@ -168,45 +209,37 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
         </div>
       )}
 
-      <div className="topbar">
-        {/* 공간 전환: 업무 ⇄ 일상 (완전히 분리된 두 공간) */}
-        <button
-          type="button"
-          className={`ctx-switch ctx-${context}`}
-          title={`${CONTEXT_LABEL[context === 'work' ? 'life' : 'work']}(으)로 전환`}
-          aria-label={`현재 ${CONTEXT_LABEL[context]} 공간. 눌러서 전환`}
-          onClick={() => setContext(context === 'work' ? 'life' : 'work')}
-        >
-          <span className="ctx-dot" />
-          <span className="ctx-name">{CONTEXT_LABEL[context]}</span>
-          <span className="ctx-swap">⇄</span>
-        </button>
-
-        <div className={`tabbar tabbar-${context}`} role="tablist" aria-label="뷰 선택">
-          {VIEWS.map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={view === v}
-              className={`tab${view === v ? ' active' : ''}`}
-              onClick={() => setView(v)}
-            >
-              {VIEW_LABEL[v]}
-            </button>
-          ))}
-        </div>
+      <div className={`tabbar tabbar-${context}`} role="tablist" aria-label="뷰 선택">
+        {VIEWS.map((v) => (
+          <button
+            key={v}
+            type="button"
+            role="tab"
+            aria-selected={view === v}
+            className={`tab${view === v ? ' active' : ''}`}
+            onClick={() => setView(v)}
+          >
+            {VIEW_LABEL[v]}
+          </button>
+        ))}
       </div>
 
       <div className="corner-actions">
-        {view === 'todos' && (
-          <CalendarButton todayStr={todayStr} tab={context} onPick={handlePick} fetchMonthCounts={fetchMonthCounts} />
-        )}
-        <AlarmButton />
-        <ThemeButton theme={theme} setTheme={setTheme} />
-        <button type="button" className="link" onClick={onLogout}>
-          로그아웃
-        </button>
+        <SettingsMenu
+          context={context}
+          setContext={setContext}
+          view={view}
+          theme={theme}
+          setTheme={setTheme}
+          todayStr={todayStr}
+          onPick={handlePick}
+          fetchMonthCounts={fetchMonthCounts}
+          onLogout={onLogout}
+          hotkey={hotkey}
+          setHotkey={setHotkey}
+          hotkeyStatus={hotkeyStatus}
+          hotkeyError={hotkeyError}
+        />
       </div>
 
       {error && <p className="msg error">{error}</p>}
@@ -232,6 +265,9 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
               onDelete={remove}
               onSave={updateContent}
               onReorder={reorder}
+              onRemind={setReminder}
+              onEnter={handleEnter}
+              onEmptyBackspace={handleEmptyBackspace}
             />
         ))}
       </div>

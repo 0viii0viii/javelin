@@ -12,6 +12,7 @@ export interface Todo {
   completed_at: string | null;
   sort_order: number;
   category: Category;
+  remind_at: string | null;
 }
 
 /** 화면용 Todo — carried_over 는 클라이언트가 계산해 붙인 파생 플래그. */
@@ -39,6 +40,9 @@ export interface Note {
   entries: NoteEntry[];
   tags: string[];
   category: Category;
+  pinned: boolean;
+  deleted_at: string | null;
+  used_at: string | null;
   created_at: string;
   updated_at: string;
 }

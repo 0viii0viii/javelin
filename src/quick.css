@@ -1,0 +1,115 @@
+/* 전역 단축키로 뜨는 한 줄 입력창 (투명 배경 + 콘솔 바) */
+:root {
+  --bar: #101215;
+  --line: #2a2f36;
+  --ink: #e9eaec;
+  --faint: #5c626b;
+  --red: #ff6b5b;
+  --work: #6ba8ff;
+  --life: #5fd3a0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root {
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 8px;
+}
+
+.quick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 0 14px;
+  height: 56px;
+  background: var(--bar);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.85);
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, system-ui, sans-serif;
+  animation: pop 0.14s ease;
+}
+
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.quick-ctx {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 5px;
+  border: 1px solid currentColor;
+}
+
+.quick.ctx-work .quick-ctx {
+  color: var(--work);
+}
+
+.quick.ctx-life .quick-ctx {
+  color: var(--life);
+}
+
+.quick-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 7px currentColor;
+}
+
+.quick-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  font-family: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  padding: 0;
+}
+
+.quick-input::placeholder {
+  color: var(--faint);
+}
+
+.quick-input:focus {
+  outline: none;
+}
+
+.quick-hint {
+  flex-shrink: 0;
+  font-family: 'DM Mono', ui-monospace, Menlo, monospace;
+  font-size: 10.5px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+.quick-hint.bad {
+  color: var(--red);
+}

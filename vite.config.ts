@@ -15,6 +15,7 @@ export default defineConfig(async () => ({
       input: {
         main: fileURLToPath(new URL("./index.html", import.meta.url)),
         alarm: fileURLToPath(new URL("./alarm.html", import.meta.url)),
+        quick: fileURLToPath(new URL("./quick.html", import.meta.url)),
       },
     },
   },

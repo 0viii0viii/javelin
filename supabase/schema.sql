@@ -12,6 +12,7 @@ create table if not exists public.todos (
   created_at   timestamptz not null default now(),
   completed_at timestamptz,                    -- 완료 시 now(), 해제 시 null
   sort_order   integer not null default 0,     -- 미완료 항목 수동 정렬 순서
+  remind_at    timestamptz,                    -- 이 항목에 걸린 알림 시각 (울리면 null 로 정리)
   category     text not null default 'work'    -- 'work'(업무) | 'life'(일상)
                  check (category in ('work', 'life'))
 );
@@ -46,6 +47,9 @@ create table if not exists public.notes (
   tags       text[] not null default '{}',
   category   text not null default 'work'        -- 'work'(업무) | 'life'(일상)
                check (category in ('work', 'life')),
+  pinned     boolean not null default false,     -- 상단 고정
+  deleted_at timestamptz,                        -- 소프트 삭제(휴지통) — 되돌리기용
+  used_at    timestamptz,                        -- 마지막 열람·복사 시각 (정렬에 사용)
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -62,4 +66,5 @@ create policy "notes insert own" on public.notes for insert with check (auth.uid
 create policy "notes update own" on public.notes for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "notes delete own" on public.notes for delete using (auth.uid() = user_id);
 
-create index if not exists notes_user_cat_idx on public.notes (user_id, category, updated_at desc);
+create index if not exists notes_live_idx
+  on public.notes (user_id, category, deleted_at, pinned, updated_at desc);

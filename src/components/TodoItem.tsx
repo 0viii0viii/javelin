@@ -13,6 +13,7 @@ import Link from '@tiptap/extension-link';
 import Placeholder from '@tiptap/extension-placeholder';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { trimTrailingEmpty } from '../lib/html';
+import { RemindButton } from './RemindButton';
 import type { TodoView } from '../lib/types';
 
 interface Props {
@@ -23,6 +24,11 @@ interface Props {
   onToggle: (todo: TodoView) => void;
   onDelete: (id: string) => void;
   onSave: (id: string, html: string) => void;
+  onRemind?: (id: string, iso: string | null) => void;
+  /** 편집 중 Enter — 바로 아래에 새 할 일을 만들고 그리로 포커스. */
+  onEnter?: (id: string) => void;
+  /** 빈 항목에서 Backspace — 항목을 지우고 위 항목으로 포커스. */
+  onEmptyBackspace?: (id: string) => void;
   style?: CSSProperties;
   dragHandle?: ReactNode;
 }
@@ -38,7 +44,7 @@ function handleLinkClick(e: MouseEvent<HTMLDivElement>) {
 }
 
 export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
-  { todo, index, editable, autoFocus, onToggle, onDelete, onSave, style, dragHandle },
+  { todo, index, editable, autoFocus, onToggle, onDelete, onSave, onRemind, onEnter, onEmptyBackspace, style, dragHandle },
   ref,
 ) {
   const [copied, setCopied] = useState(false);
@@ -84,7 +90,13 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
       <input type="checkbox" checked={todo.done} onChange={() => onToggle(todo)} aria-label="완료" />
 
       {editable ? (
-        <EditableBody todo={todo} autoFocus={autoFocus} onSave={onSave} />
+        <EditableBody
+          todo={todo}
+          autoFocus={autoFocus}
+          onSave={onSave}
+          onEnter={onEnter}
+          onEmptyBackspace={onEmptyBackspace}
+        />
       ) : (
         <div
           className="item-body"
@@ -97,6 +109,10 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
 
       {todo.carried_over && (
         <span className="badge" title={`원래 날짜: ${todo.target_date}`}>이월</span>
+      )}
+
+      {onRemind && !todo.done && (
+        <RemindButton remindAt={todo.remind_at} onSet={(iso) => onRemind(todo.id, iso)} />
       )}
 
       <button
@@ -129,12 +145,17 @@ function EditableBody({
   todo,
   autoFocus,
   onSave,
+  onEnter,
+  onEmptyBackspace,
 }: {
   todo: TodoView;
   autoFocus: boolean;
   onSave: (id: string, html: string) => void;
+  onEnter?: (id: string) => void;
+  onEmptyBackspace?: (id: string) => void;
 }) {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const editorRef = useRef<ReturnType<typeof useEditor> | null>(null);
 
   const editor = useEditor({
     extensions: [
@@ -154,6 +175,28 @@ function EditableBody({
         autocorrect: 'off',
         autocapitalize: 'off',
       },
+      // 키보드만으로 연달아 적기: Enter = 다음 할 일, Shift+Enter = 줄바꿈
+      handleKeyDown: (_view, event) => {
+        const ed = editorRef.current;
+        // 한글 조합 중의 Enter 는 '조합 확정'이므로 절대 가로채면 안 된다
+        if (event.isComposing || event.keyCode === 229) return false;
+
+        if (event.key === 'Enter' && !event.shiftKey && onEnter) {
+          // 목록·코드블록 안에서는 기본 동작(다음 줄/다음 항목) 유지
+          if (ed?.isActive('listItem') || ed?.isActive('codeBlock')) return false;
+          if (ed?.isEmpty) return true; // 빈 항목에서 또 만들지 않는다
+          event.preventDefault();
+          onEnter(todo.id);
+          return true;
+        }
+
+        if (event.key === 'Backspace' && onEmptyBackspace && ed?.isEmpty) {
+          event.preventDefault();
+          onEmptyBackspace(todo.id);
+          return true;
+        }
+        return false;
+      },
     },
     autofocus: autoFocus ? 'end' : false,
     onUpdate: ({ editor }) => {
@@ -171,6 +214,13 @@ function EditableBody({
       }
     },
   });
+
+  editorRef.current = editor;
+
+  // 새로 만들어진 항목뿐 아니라 '지우고 위로 이동'한 경우에도 커서를 옮긴다
+  useEffect(() => {
+    if (autoFocus && editor) editor.commands.focus('end');
+  }, [autoFocus, editor]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 

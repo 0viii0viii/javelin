@@ -32,6 +32,9 @@ interface Props {
   onDelete: (id: string) => void;
   onSave: (id: string, html: string) => void;
   onReorder: (orderedIds: string[]) => void;
+  onRemind: (id: string, iso: string | null) => void;
+  onEnter: (afterId: string) => void;
+  onEmptyBackspace: (id: string, prevId: string | undefined) => void;
 }
 
 interface RowProps {
@@ -42,6 +45,9 @@ interface RowProps {
   onDelete: (id: string) => void;
   onSave: (id: string, html: string) => void;
   onMove: (id: string, dir: -1 | 1) => void;
+  onRemind: (id: string, iso: string | null) => void;
+  onEnter: (afterId: string) => void;
+  onEmptyBackspace: (id: string) => void;
 }
 
 const dragIcon = (
@@ -92,7 +98,20 @@ function SortableTodoItem({ onMove, ...props }: RowProps) {
 }
 
 export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
-  { section, isToday, todayStr, focusId, onAdd, onToggle, onDelete, onSave, onReorder },
+  {
+    section,
+    isToday,
+    todayStr,
+    focusId,
+    onAdd,
+    onToggle,
+    onDelete,
+    onSave,
+    onReorder,
+    onRemind,
+    onEnter,
+    onEmptyBackspace,
+  },
   ref,
 ) {
   const rel = relativeLabel(section.dateStr, todayStr);
@@ -159,6 +178,9 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
                     onDelete={onDelete}
                     onSave={onSave}
                     onMove={moveItem}
+                    onRemind={onRemind}
+                    onEnter={onEnter}
+                    onEmptyBackspace={(id) => onEmptyBackspace(id, incomplete[i - 1]?.id)}
                   />
                 ))}
               </ul>

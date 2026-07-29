@@ -35,6 +35,8 @@ function timeLabel(d = new Date()): string {
 function AlarmOverlay() {
   const params = new URLSearchParams(window.location.search);
   const message = params.get('msg') || '알람';
+  // 메인 창의 테마를 그대로 따라간다
+  if (params.get('theme') === 'light') document.documentElement.dataset.theme = 'light';
   const [closing, setClosing] = useState(false);
   const [at] = useState(() => timeLabel());
 
