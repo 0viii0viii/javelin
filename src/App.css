@@ -1795,6 +1795,85 @@ body {
   outline: none;
 }
 
+/* ===================== 화면 배율 ===================== */
+.zoom-panel {
+  padding: 0 4px 4px;
+}
+
+.zoom-desc {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--soft);
+}
+
+.zoom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.zoom-step {
+  width: 34px;
+  height: 30px;
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--field-2);
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.zoom-step:hover:not(:disabled) {
+  border-color: var(--accent-line);
+  color: var(--accent);
+}
+
+.zoom-step:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+.zoom-value {
+  flex: 1;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 19px;
+  color: var(--ink);
+}
+
+.zoom-range {
+  width: 100%;
+  accent-color: var(--accent);
+  margin: 0 0 12px;
+}
+
+.zoom-reset {
+  width: 100%;
+  padding: 7px 0;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  color: var(--soft);
+  background: none;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.zoom-reset:hover {
+  color: var(--ink);
+  border-color: var(--line-3);
+}
+
+.zoom-note {
+  margin: 10px 0 0;
+  font-size: 10.5px;
+  color: var(--faint);
+}
+
 /* ===================== 빠른 추가 단축키 ===================== */
 .hotkey-panel {
   padding: 0 4px 4px;

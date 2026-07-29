@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { applyZoom, readZoom } from './hooks/useZoom';
 import './alarm.css';
 
 const AUTO_CLOSE_MS = 120_000;
@@ -46,6 +47,7 @@ function AlarmOverlay() {
   }
 
   useEffect(() => {
+    applyZoom(readZoom());
     beep();
     const timer = setTimeout(dismiss, AUTO_CLOSE_MS);
     const onKey = (e: KeyboardEvent) => {

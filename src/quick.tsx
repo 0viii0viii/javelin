@@ -5,6 +5,7 @@ import { emit } from '@tauri-apps/api/event';
 import { supabase } from './lib/supabase';
 import { localTodayStr } from './lib/date';
 import { CONTEXT_KEY, CONTEXT_LABEL, normalizeContext, type Context } from './lib/category';
+import { applyZoom, readZoom } from './hooks/useZoom';
 import './quick.css';
 
 type State = 'idle' | 'saving' | 'done' | 'error';
@@ -26,6 +27,11 @@ function QuickAdd() {
     setText('');
     setState('idle');
     void getCurrentWindow().hide();
+  }, []);
+
+  // 메인 창에서 정한 배율을 그대로 따른다
+  useEffect(() => {
+    applyZoom(readZoom());
   }, []);
 
   // 다시 불려 나올 때마다 초기화하고 포커스

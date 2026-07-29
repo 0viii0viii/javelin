@@ -5,9 +5,11 @@ import { THEME_LABEL, type Theme } from '../lib/theme';
 import { CalendarPanel } from './CalendarPanel';
 import { AlarmPanel } from './AlarmPanel';
 import { HotkeyPanel } from './HotkeyPanel';
+import { ZoomPanel } from './ZoomPanel';
+import { useZoom } from '../hooks/useZoom';
 import { prettyAccelerator, type HotkeyStatus } from '../hooks/useHotkey';
 
-type Pane = 'menu' | 'calendar' | 'alarm' | 'hotkey';
+type Pane = 'menu' | 'calendar' | 'alarm' | 'hotkey' | 'zoom';
 
 interface Props {
   context: Context;
@@ -69,6 +71,12 @@ const icons = {
       <path d="M20 13.4A8.2 8.2 0 0 1 10.6 4a8.4 8.4 0 1 0 9.4 9.4Z" />
     </svg>
   ),
+  zoom: (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" />
+      <path d="M8.5 15.5 12 8l3.5 7.5M9.9 13h4.2" />
+    </svg>
+  ),
   hotkey: (
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       <rect x="2.5" y="6" width="19" height="12" rx="2.5" />
@@ -104,6 +112,7 @@ export function SettingsMenu({
 
   // 알람 상태는 여기 하나만 둔다 (인스턴스가 둘이면 알람이 두 번 울린다)
   const { alarms, now, schedule, scheduleAt, cancel } = useAlarms();
+  const { zoom, setZoom, step: zoomStep, reset: zoomReset } = useZoom();
 
   function close() {
     setOpen(false);
@@ -187,6 +196,13 @@ export function SettingsMenu({
                 <span className="menu-arrow">{chevron}</span>
               </button>
 
+              <button type="button" className="menu-row" onClick={() => setPane('zoom')}>
+                <span className="menu-icon">{icons.zoom}</span>
+                <span className="menu-label">글자 크기</span>
+                <span className="menu-value">{Math.round(zoom * 100)}%</span>
+                <span className="menu-arrow">{chevron}</span>
+              </button>
+
               <button type="button" className="menu-row" onClick={() => setTheme(nextTheme)}>
                 <span className="menu-icon">{theme === 'light' ? icons.sun : icons.moon}</span>
                 <span className="menu-label">테마</span>
@@ -208,11 +224,19 @@ export function SettingsMenu({
                   ‹
                 </button>
                 <span className="pane-title">
-                  {pane === 'calendar' ? '달력' : pane === 'alarm' ? '알람' : '빠른 추가 단축키'}
+                  {pane === 'calendar'
+                    ? '달력'
+                    : pane === 'alarm'
+                      ? '알람'
+                      : pane === 'zoom'
+                        ? '글자 크기'
+                        : '빠른 추가 단축키'}
                 </span>
               </div>
 
-              {pane === 'hotkey' ? (
+              {pane === 'zoom' ? (
+                <ZoomPanel zoom={zoom} setZoom={setZoom} step={zoomStep} reset={zoomReset} />
+              ) : pane === 'hotkey' ? (
                 <HotkeyPanel hotkey={hotkey} setHotkey={setHotkey} status={hotkeyStatus} error={hotkeyError} />
               ) : pane === 'calendar' ? (
                 <CalendarPanel
