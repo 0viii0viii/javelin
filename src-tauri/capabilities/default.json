@@ -29,6 +29,7 @@
     "opener:default",
     "opener:allow-open-url",
     "updater:default",
+    "autostart:default",
     "process:default"
   ]
 }

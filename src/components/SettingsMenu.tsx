@@ -8,6 +8,7 @@ import { AlarmPanel } from './AlarmPanel';
 import { HotkeyPanel } from './HotkeyPanel';
 import { ZoomPanel } from './ZoomPanel';
 import { useZoom } from '../hooks/useZoom';
+import { useAutostart } from '../hooks/useAutostart';
 import { prettyAccelerator, type HotkeyStatus } from '../hooks/useHotkey';
 
 type Pane = 'menu' | 'calendar' | 'alarm' | 'hotkey' | 'zoom';
@@ -72,6 +73,11 @@ const icons = {
       <path d="M20 13.4A8.2 8.2 0 0 1 10.6 4a8.4 8.4 0 1 0 9.4 9.4Z" />
     </svg>
   ),
+  power: (
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 3.5v8M7.5 6.3a7.5 7.5 0 1 0 9 0" />
+    </svg>
+  ),
   zoom: (
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" />
@@ -114,6 +120,7 @@ export function SettingsMenu({
   // 알람 상태는 여기 하나만 둔다 (인스턴스가 둘이면 알람이 두 번 울린다)
   const { alarms, now, schedule, scheduleAt, cancel } = useAlarms();
   const { zoom, setZoom, step: zoomStep, reset: zoomReset } = useZoom();
+  const autostart = useAutostart();
 
   // 알람 창의 '다시 알림' — 알람 목록을 가진 여기서 다시 예약한다
   useEffect(() => {
@@ -213,6 +220,22 @@ export function SettingsMenu({
                 <span className="menu-label">글자 크기</span>
                 <span className="menu-value">{Math.round(zoom * 100)}%</span>
                 <span className="menu-arrow">{chevron}</span>
+              </button>
+
+              <button
+                type="button"
+                className="menu-row"
+                disabled={!autostart.available || autostart.busy}
+                title={
+                  autostart.available
+                    ? '컴퓨터를 켤 때 트레이에 자동으로 상주합니다'
+                    : '개발 빌드에서는 설정할 수 없어요'
+                }
+                onClick={() => void autostart.toggle()}
+              >
+                <span className="menu-icon">{icons.power}</span>
+                <span className="menu-label">자동 실행</span>
+                <span className={`menu-switch${autostart.enabled ? ' on' : ''}`} aria-hidden />
               </button>
 
               <button type="button" className="menu-row" onClick={() => setTheme(nextTheme)}>
