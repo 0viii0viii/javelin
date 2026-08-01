@@ -8,11 +8,51 @@ on:
       - 'v*'
 
 jobs:
+  # 릴리즈(초안)를 '먼저 한 번만' 만든다.
+  # 이걸 매트릭스 잡에 맡기면 macOS/Windows 가 동시에 초안을 만들어 릴리즈가 둘로 쪼개진다
+  # (v0.7.0 때 실제로 그랬다 — mac 파일과 win 파일이 서로 다른 초안에 올라갔다).
+  create-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      release_id: ${{ steps.create.outputs.id }}
+    steps:
+      - id: create
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: '할 일 ${{ github.ref_name }}'
+          draft: true
+          prerelease: false
+          body: |
+            데스크톱 투두 앱.
+            - **macOS**: `.dmg` 를 내려받아 설치
+            - **Windows**: `.exe`(NSIS) 또는 `.msi` 를 내려받아 설치
+
+            ---
+            #### ⚠️ 최초 실행 안내 (Apple 공증이 없어 경고가 뜹니다)
+
+            **macOS** — "악성 소프트웨어 여부를 확인할 수 없습니다" 경고가 뜨면, 아래 둘 중 하나로 열어주세요.
+
+            - **터미널 (가장 확실)** — 앱을 `응용 프로그램`으로 옮긴 뒤:
+              ```
+              xattr -dr com.apple.quarantine /Applications/Todo.app
+              ```
+              그리고 평소처럼 더블클릭.
+            - **설정에서 허용** — 앱 더블클릭(경고 닫기) → **시스템 설정 → 개인정보 보호 및 보안** → 아래로 스크롤 → **"그래도 열기"** → 암호 인증. 이후로는 그냥 실행됩니다.
+
+            **Windows** — SmartScreen 경고가 뜨면 **"추가 정보" → "실행"**.
+
   release:
+    needs: create-release
     permissions:
       contents: write
     strategy:
       fail-fast: false
+      # 두 플랫폼을 한 번에 돌리면 latest.json(업데이터 매니페스트)을 동시에 덮어써서
+      # 한쪽 플랫폼이 사라진다. 빌드는 느려지지만 순서대로 올려 확실히 합치게 한다.
+      max-parallel: 1
       matrix:
         include:
           - platform: macos-latest
@@ -53,26 +93,6 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: '할 일 ${{ github.ref_name }}'
-          releaseBody: |
-            데스크톱 투두 앱.
-            - **macOS**: `.dmg` 를 내려받아 설치
-            - **Windows**: `.exe`(NSIS) 또는 `.msi` 를 내려받아 설치
-
-            ---
-            #### ⚠️ 최초 실행 안내 (Apple 공증이 없어 경고가 뜹니다)
-
-            **macOS** — "악성 소프트웨어 여부를 확인할 수 없습니다" 경고가 뜨면, 아래 둘 중 하나로 열어주세요.
-
-            - **터미널 (가장 확실)** — 앱을 `응용 프로그램`으로 옮긴 뒤:
-              ```
-              xattr -dr com.apple.quarantine /Applications/Todo.app
-              ```
-              그리고 평소처럼 더블클릭.
-            - **설정에서 허용** — 앱 더블클릭(경고 닫기) → **시스템 설정 → 개인정보 보호 및 보안** → 아래로 스크롤 → **"그래도 열기"** → 암호 인증. 이후로는 그냥 실행됩니다.
-
-            **Windows** — SmartScreen 경고가 뜨면 **"추가 정보" → "실행"**.
-          releaseDraft: true
-          prerelease: false
+          # 새로 만들지 않고 위에서 만든 초안에 올린다 (latest.json 은 기존 것과 병합된다)
+          releaseId: ${{ needs.create-release.outputs.release_id }}
           args: ${{ matrix.args }}

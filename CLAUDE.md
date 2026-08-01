@@ -245,6 +245,13 @@ VITE_SUPABASE_ANON_KEY=eyJ...
 3. `git tag vX.Y.Z && git push origin vX.Y.Z` → 데스크톱·웹 빌드가 함께 시작
 4. 빌드 성공 확인 후 `gh release edit vX.Y.Z --draft=false --latest` 로 데스크톱 릴리즈 공개
 
+한 번씩 걸렸던 것 (v0.7.0에서 실제로 터짐 — 고쳐뒀지만 증상을 알아두면 빠르다):
+- **웹 배포가 `deploy` 단계에서만 실패** → `github-pages` 환경의 배포 브랜치 정책이 태그를 막은 것.
+  `v*` 태그 정책을 넣어뒀다(`gh api .../environments/github-pages/deployment-branch-policies`).
+- **릴리즈 초안이 두 개, 각각 mac/win 파일만** → macOS·Windows 잡이 각자 초안을 만든 경쟁 상태.
+  지금은 `create-release` 잡이 초안을 먼저 하나 만들고, 빌드는 `max-parallel: 1` 로 순서대로 올린다
+  (동시에 올리면 업데이터 매니페스트 `latest.json` 의 한쪽 플랫폼이 지워진다).
+
 웹 전용 사항: 빌드는 `npm run build:web`(base `/todo/`, PWA 매니페스트·서비스워커 포함).
 `src/lib/platform.ts` 의 `isTauri` 로 데스크톱 전용 기능(트레이·전역 단축키·자동 실행·화면 배율·자동 업데이트·별도 창)을 걸러낸다.
 
