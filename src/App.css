@@ -1102,6 +1102,12 @@ body {
   text-decoration-color: var(--line-3);
 }
 
+/* 배지·액션 묶음 — 데스크톱에서는 없는 셈 치고 기존 flex 배치를 그대로 쓴다 */
+.item-badges,
+.item-actions {
+  display: contents;
+}
+
 /* 이월 칩 */
 .badge {
   flex-shrink: 0;
@@ -2499,13 +2505,13 @@ body {
 
 
 /* ===================== 터치 기기 (PWA / 모바일) ===================== */
-/* hover 가 없는 기기에서는 '마우스를 올려야 보이는' 액션이 영영 안 보인다 → 항상 노출 */
 @media (hover: none) {
+  /* hover 가 없는 기기에서는 '마우스를 올려야 보이는' 액션이 영영 안 보인다 */
   .act,
-  .drag,
   .postit-pin,
-  .postit-copy {
-    opacity: 0.55;
+  .postit-copy,
+  .entry-row .act {
+    opacity: 0.6;
   }
 
   .item:hover,
@@ -2513,24 +2519,29 @@ body {
     background: none;
   }
 
-  /* 손가락으로 누를 수 있는 크기 확보 */
-  .act {
-    padding: 7px 8px;
-  }
-
-  .item input[type='checkbox'] {
-    width: 20px;
-    height: 20px;
+  /* 드래그 정렬은 터치에서 스크롤과 충돌하고 발견하기도 어렵다 → 감춘다 */
+  .drag {
+    display: none;
   }
 }
 
-/* 좁은 화면 */
+/* ===================== 좁은 화면 (모바일) ===================== */
 @media (max-width: 620px) {
   .app {
-    padding: 58px 14px 0;
+    padding: 54px 12px 0;
   }
 
-  /* 상단 바가 겹치지 않게 한 줄씩 */
+  /* 주소창 때문에 100vh 가 실제보다 커지는 문제 회피 */
+  .day.is-today,
+  .notes {
+    min-height: 100dvh;
+  }
+
+  .day.is-today {
+    padding-top: 10px;
+  }
+
+  /* 상단 바: 탭은 왼쪽, 설정은 오른쪽 */
   .tabbar {
     top: 8px;
     left: 12px;
@@ -2538,44 +2549,176 @@ body {
     margin: 0;
   }
 
+  .tab {
+    font-size: 13px;
+    padding: 6px 14px;
+  }
+
   .corner-actions {
     top: 8px;
     right: 12px;
+    padding: 2px 6px;
   }
 
-  .day.is-today {
-    padding-top: 12px;
+  .set-icon {
+    padding: 7px;
+  }
+
+  /*
+   * 할 일 한 줄:
+   *   ☐  본문 …                 [일정][삭제]
+   *      [이월][D-3][매일 14:00]
+   * 배지를 아랫줄로 내려서 본문이 짜부라지지 않게 한다.
+   */
+  .item {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'check body actions'
+      '.     badges badges';
+    align-items: start;
+    column-gap: 10px;
+    row-gap: 3px;
+    padding: 10px 4px;
+    margin: 0;
+  }
+
+  .item input[type='checkbox'] {
+    grid-area: check;
+    width: 21px;
+    height: 21px;
+    margin-top: 1px;
+  }
+
+  .item-body {
+    grid-area: body;
+    font-size: 15.5px;
+    line-height: 1.5;
+  }
+
+  .item-badges {
+    grid-area: badges;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .item-badges:empty {
+    display: none;
+  }
+
+  .badge {
+    margin-top: 0;
+  }
+
+  .item-actions {
+    grid-area: actions;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+
+  /* 모바일에서 복사는 거의 안 쓴다 — 자리를 본문에 준다 */
+  .item-actions .copy {
+    display: none;
+  }
+
+  .item-actions .act {
+    padding: 8px 7px;
+    opacity: 0.6;
+  }
+
+  .add-row {
+    font-size: 14px;
+    padding: 12px 0;
+  }
+
+  .day-rel {
+    font-size: 14px;
+  }
+
+  .day-date {
+    font-size: 12px;
+  }
+
+  /* 메모 */
+  .notes {
+    padding: 16px 0 60px;
   }
 
   .note-grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 8px;
+    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+    gap: 9px;
   }
 
-  /* 팝오버가 화면 밖으로 나가지 않게 */
+  .notes-search {
+    font-size: 16px; /* iOS 는 16px 미만이면 포커스 시 화면을 확대한다 */
+    padding: 10px 12px;
+  }
+
+  .entry-key,
+  .entry-val,
+  .entry-draft,
+  .note-title,
+  .tag-input,
+  .auth input {
+    font-size: 16px;
+  }
+
+  .entry-row {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .entry-main {
+    flex: 1 1 100%;
+  }
+
+  .entry-key {
+    width: 96px;
+  }
+
+  /* 팝오버·모달이 화면 밖으로 나가지 않게 */
   .set-pop,
-  .sched-pop,
-  .remind-pop {
+  .sched-pop {
     position: fixed;
-    left: 12px;
-    right: 12px;
-    top: auto;
+    left: 10px;
+    right: 10px;
+    top: 52px;
     width: auto;
-    max-width: none;
-    max-height: 70vh;
+    max-height: calc(100dvh - 72px);
     overflow-y: auto;
+  }
+
+  .note-overlay {
+    padding: 10px;
+    align-items: flex-start;
   }
 
   .note-modal {
     width: 100%;
-    max-height: 88vh;
+    max-height: 92dvh;
+    margin-top: 8px;
   }
 
-  .note-overlay {
-    padding: 12px;
+  .toasts {
+    left: 10px;
+    right: 10px;
+    transform: none;
+    bottom: 12px;
   }
 
-  /* 홈 화면에서 실행했을 때 노치·홈 인디케이터 영역 확보 */
+  .toast {
+    justify-content: space-between;
+  }
+
+  .update-banner {
+    left: 10px;
+    right: 10px;
+    transform: none;
+  }
+
+  /* 홈 화면 실행 시 노치·홈 인디케이터 */
   body {
     padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
       env(safe-area-inset-left);

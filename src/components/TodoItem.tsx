@@ -110,29 +110,30 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
         />
       )}
 
-      {todo.carried_over && (
-        <span className="badge" title={`원래 날짜: ${todo.target_date}`}>이월</span>
-      )}
+      <span className="item-badges">
+        {todo.carried_over && (
+          <span className="badge" title={`원래 날짜: ${todo.target_date}`}>이월</span>
+        )}
 
-      {todo.repeat && (
-        <span className="badge repeat" title="반복 항목">↻</span>
-      )}
+        {todo.repeat && <span className="badge repeat" title="반복 항목">↻</span>}
 
-      {todo.due_date && (
-        <span
-          className={`badge due${isDueUrgent(todo.due_date) ? ' urgent' : ''}`}
-          title={`마감: ${todo.due_date}`}
-        >
-          {ddayLabel(todo.due_date)}
-        </span>
-      )}
+        {todo.due_date && (
+          <span
+            className={`badge due${isDueUrgent(todo.due_date) ? ' urgent' : ''}`}
+            title={`마감: ${todo.due_date}`}
+          >
+            {ddayLabel(todo.due_date)}
+          </span>
+        )}
 
-      {todo.remind_at && !todo.done && (
-        <span className="badge remind" title="알림">
-          {reminderLabel(todo.remind_at, todo.remind_rule)}
-        </span>
-      )}
+        {todo.remind_at && !todo.done && (
+          <span className="badge remind" title="알림">
+            {reminderLabel(todo.remind_at, todo.remind_rule)}
+          </span>
+        )}
+      </span>
 
+      <span className="item-actions">
       {onRemind && onDue && onRepeat && !todo.done && (
         <ScheduleButton
           remindAt={todo.remind_at}
@@ -167,6 +168,7 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
       <button type="button" className="act del" aria-label="삭제" onClick={() => onDelete(todo.id)}>
         ×
       </button>
+      </span>
     </li>
   );
 });
