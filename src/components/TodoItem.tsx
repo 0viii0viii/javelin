@@ -115,8 +115,6 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
           <span className="badge" title={`원래 날짜: ${todo.target_date}`}>이월</span>
         )}
 
-        {todo.repeat && <span className="badge repeat" title="반복 항목">↻</span>}
-
         {todo.due_date && (
           <span
             className={`badge due${isDueUrgent(todo.due_date) ? ' urgent' : ''}`}

@@ -226,5 +226,29 @@ VITE_SUPABASE_ANON_KEY=eyJ...
 
 ---
 
-## 11. Backlog (다음 단계, 지금은 X)
+## 11. 배포 (⚠️ 중요)
+
+**배포·푸시는 사람이 말할 때만 한다.** 작업이 끝나면 검증까지만 하고 멈춘다:
+`npx tsc --noEmit` · `npm run build`(데스크톱) · `npm run build:web`(웹).
+
+**배포는 데스크톱과 웹을 항상 한 묶음으로 나간다.** 두 워크플로우 모두 `v*` 태그에서만 돌기 때문에,
+태그 하나면 둘 다 배포된다. main 에 푸시한다고 배포되지 않는다.
+
+| | 워크플로우 | 산출물 |
+|---|---|---|
+| 데스크톱 | `.github/workflows/release.yml` | macOS `.dmg` · Windows `.exe`/`.msi` (드래프트 릴리즈) |
+| 웹(PWA) | `.github/workflows/pages.yml` | https://0viii0viii.github.io/todo/ |
+
+배포 절차:
+1. 버전을 **4곳** 맞춘다 — `package.json` · `src-tauri/tauri.conf.json` · `src-tauri/Cargo.toml` · `src-tauri/Cargo.lock`(tauri-app 항목)
+2. 커밋 → `git push origin main`
+3. `git tag vX.Y.Z && git push origin vX.Y.Z` → 데스크톱·웹 빌드가 함께 시작
+4. 빌드 성공 확인 후 `gh release edit vX.Y.Z --draft=false --latest` 로 데스크톱 릴리즈 공개
+
+웹 전용 사항: 빌드는 `npm run build:web`(base `/todo/`, PWA 매니페스트·서비스워커 포함).
+`src/lib/platform.ts` 의 `isTauri` 로 데스크톱 전용 기능(트레이·전역 단축키·자동 실행·화면 배율·자동 업데이트·별도 창)을 걸러낸다.
+
+---
+
+## 12. Backlog (다음 단계, 지금은 X)
 카테고리/태그 · 우선순위 · 반복 할 일 · 알림 · OAuth(deep-link) · 완료 통계 · 오프라인 지원.

@@ -1,10 +1,10 @@
 name: Deploy web (PWA)
 
-# main 에 푸시하면 웹(PWA) 버전을 GitHub Pages 로 배포한다.
-# 데스크톱 릴리즈(release.yml)와는 별개 — 이쪽은 태그가 아니라 main 기준.
+# 배포는 '버전 태그를 올릴 때'만 일어난다 (데스크톱 릴리즈와 한 묶음).
+# main 에 푸시한다고 배포되지 않는다 — 배포는 항상 사람이 명시적으로 시작한다.
 on:
   push:
-    branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:

@@ -2,6 +2,13 @@
    다크 셸은 공통이고, 테마는 강조색만 바꾼다(터미널 컬러 스킴).
    값·시각·태그처럼 한 글자씩 확인해야 하는 곳에만 모노스페이스를 쓴다. */
 :root {
+  /* 노치·다이나믹 아일랜드·홈 인디케이터 등 OS 가 알려주는 안전 영역.
+     브라우저 탭에서는 0 이고, 홈 화면 PWA(standalone)에서만 값이 잡힌다. */
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+
   --bg: #0b0c0e;
   --panel: #101215;
   --panel-2: #15181c;
@@ -1185,14 +1192,6 @@ body {
 }
 
 /* 반복 · 마감 배지 */
-.badge.repeat {
-  color: var(--soft);
-  border-color: var(--line-2);
-  background: none;
-  font-size: 11px;
-  padding: 1px 5px;
-}
-
 .badge.remind {
   font-family: var(--font-mono);
   color: var(--amber);
@@ -2551,7 +2550,8 @@ body {
 /* ===================== 좁은 화면 (모바일) ===================== */
 @media (max-width: 620px) {
   .app {
-    padding: 54px 12px 0;
+    /* 상단 바(고정) 높이 + 노치, 좌우 컷아웃, 하단 홈 인디케이터 */
+    padding: calc(54px + var(--sat)) calc(12px + var(--sar)) var(--sab) calc(12px + var(--sal));
   }
 
   /* 주소창 때문에 100vh 가 실제보다 커지는 문제 회피 */
@@ -2566,8 +2566,8 @@ body {
 
   /* 상단 바: 탭은 왼쪽, 설정은 오른쪽 */
   .tabbar {
-    top: 8px;
-    left: 12px;
+    top: calc(8px + var(--sat));
+    left: calc(12px + var(--sal));
     right: auto;
     margin: 0;
   }
@@ -2578,8 +2578,8 @@ body {
   }
 
   .corner-actions {
-    top: 8px;
-    right: 12px;
+    top: calc(8px + var(--sat));
+    right: calc(12px + var(--sar));
     padding: 2px 6px;
   }
 
@@ -2705,16 +2705,17 @@ body {
   .set-pop,
   .sched-pop {
     position: fixed;
-    left: 10px;
-    right: 10px;
-    top: 52px;
+    left: calc(10px + var(--sal));
+    right: calc(10px + var(--sar));
+    top: calc(52px + var(--sat));
     width: auto;
-    max-height: calc(100dvh - 72px);
+    max-height: calc(100dvh - 72px - var(--sat) - var(--sab));
     overflow-y: auto;
   }
 
   .note-overlay {
-    padding: 10px;
+    padding: calc(10px + var(--sat)) calc(10px + var(--sar)) calc(10px + var(--sab))
+      calc(10px + var(--sal));
     align-items: flex-start;
   }
 
@@ -2725,10 +2726,10 @@ body {
   }
 
   .toasts {
-    left: 10px;
-    right: 10px;
+    left: calc(10px + var(--sal));
+    right: calc(10px + var(--sar));
     transform: none;
-    bottom: 12px;
+    bottom: calc(12px + var(--sab));
   }
 
   .toast {
@@ -2736,14 +2737,10 @@ body {
   }
 
   .update-banner {
-    left: 10px;
-    right: 10px;
+    left: calc(10px + var(--sal));
+    right: calc(10px + var(--sar));
+    bottom: calc(16px + var(--sab));
     transform: none;
   }
 
-  /* 홈 화면 실행 시 노치·홈 인디케이터 */
-  body {
-    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
-      env(safe-area-inset-left);
-  }
 }
