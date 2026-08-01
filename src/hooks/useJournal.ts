@@ -81,7 +81,9 @@ export function useJournal(userId: string | undefined) {
 
     const toView = (t: Todo): TodoView => ({
       ...t,
-      carried_over: !t.done && t.target_date < todayStr,
+      // 반복(루틴)은 '이월'로 보지 않는다 — 한 번 거르면 영영 배지가 붙어 있게 되고,
+      // 루틴은 어차피 매번 다시 해야 하는 것이라 지난 회차라는 표시가 의미가 없다.
+      carried_over: !t.done && !t.repeat && t.target_date < todayStr,
     });
 
     const sections: DaySection[] = [];

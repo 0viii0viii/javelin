@@ -124,32 +124,101 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const [activeId, setActiveId] = useState<string | null>(null);
 
-  const incomplete = section.items.filter((t) => !t.done);
+  const open = section.items.filter((t) => !t.done);
   const completed = section.items.filter((t) => t.done);
+
+  // 루틴(반복)을 위로 모은다. 매일 하는 일이라 목록에서 자리를 고정해두는 편이 찾기 쉽다.
+  const routines = open.filter((t) => t.repeat);
+  const others = open.filter((t) => !t.repeat);
+  const incomplete = [...routines, ...others];
   const activeTodo = activeId ? incomplete.find((t) => t.id === activeId) : undefined;
 
   function handleDragStart(event: DragStartEvent) {
     setActiveId(String(event.active.id));
   }
 
-  function handleDragEnd(event: DragEndEvent) {
-    setActiveId(null);
-    const { active, over } = event;
-    if (over && active.id !== over.id) {
-      const ids = incomplete.map((t) => t.id);
-      const oldIndex = ids.indexOf(String(active.id));
-      const newIndex = ids.indexOf(String(over.id));
-      if (oldIndex !== -1 && newIndex !== -1) onReorder(arrayMove(ids, oldIndex, newIndex));
-    }
+  /** 그룹 안에서만 순서를 바꾸고, 저장은 항상 '루틴 먼저' 순서로 합쳐서 보낸다. */
+  function reorderWithin(group: 'routine' | 'other', from: string, to: string) {
+    const list = group === 'routine' ? routines : others;
+    const ids = list.map((t) => t.id);
+    const oldIndex = ids.indexOf(from);
+    const newIndex = ids.indexOf(to);
+    if (oldIndex === -1 || newIndex === -1) return;
+    const moved = arrayMove(ids, oldIndex, newIndex);
+    onReorder(
+      group === 'routine'
+        ? [...moved, ...others.map((t) => t.id)]
+        : [...routines.map((t) => t.id), ...moved],
+    );
   }
 
-  // 방향키 이동 (핸들에 포커스한 상태)
+  function handleDragEnd(group: 'routine' | 'other') {
+    return (event: DragEndEvent) => {
+      setActiveId(null);
+      const { active, over } = event;
+      if (over && active.id !== over.id) reorderWithin(group, String(active.id), String(over.id));
+    };
+  }
+
+  // 방향키 이동 (핸들에 포커스한 상태) — 같은 그룹 안에서만
   function moveItem(id: string, dir: -1 | 1) {
-    const ids = incomplete.map((t) => t.id);
+    const group = routines.some((t) => t.id === id) ? 'routine' : 'other';
+    const list = group === 'routine' ? routines : others;
+    const ids = list.map((t) => t.id);
     const idx = ids.indexOf(id);
     const next = idx + dir;
     if (idx === -1 || next < 0 || next >= ids.length) return;
-    onReorder(arrayMove(ids, idx, next));
+    reorderWithin(group, id, ids[next]);
+  }
+
+  /** 한 그룹을 드래그 가능한 목록으로 그린다. */
+  function renderGroup(group: 'routine' | 'other', list: typeof open, offset: number) {
+    return (
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragStart={handleDragStart}
+        onDragEnd={handleDragEnd(group)}
+        onDragCancel={() => setActiveId(null)}
+      >
+        <SortableContext items={list.map((t) => t.id)} strategy={verticalListSortingStrategy}>
+          <ul className="list">
+            {list.map((t, i) => (
+              <SortableTodoItem
+                key={t.id}
+                todo={t}
+                index={offset + i}
+                autoFocus={t.id === focusId}
+                onToggle={onToggle}
+                onDelete={onDelete}
+                onSave={onSave}
+                onMove={moveItem}
+                onRemind={onRemind}
+                onDue={onDue}
+                onRepeat={onRepeat}
+                onEnter={onEnter}
+                onEmptyBackspace={(id) => onEmptyBackspace(id, list[i - 1]?.id)}
+              />
+            ))}
+          </ul>
+        </SortableContext>
+        <DragOverlay>
+          {activeTodo && list.some((t) => t.id === activeTodo.id) ? (
+            <ul className="list drag-overlay">
+              <TodoItem
+                todo={activeTodo}
+                index={0}
+                editable={false}
+                autoFocus={false}
+                onToggle={() => {}}
+                onDelete={() => {}}
+                onSave={() => {}}
+              />
+            </ul>
+          ) : null}
+        </DragOverlay>
+      </DndContext>
+    );
   }
 
   return (
@@ -162,53 +231,18 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
 
       {isToday ? (
         <>
-          <DndContext
-            sensors={sensors}
-            collisionDetection={closestCenter}
-            onDragStart={handleDragStart}
-            onDragEnd={handleDragEnd}
-            onDragCancel={() => setActiveId(null)}
-          >
-            <SortableContext
-              items={incomplete.map((t) => t.id)}
-              strategy={verticalListSortingStrategy}
-            >
-              <ul className="list">
-                {incomplete.map((t, i) => (
-                  <SortableTodoItem
-                    key={t.id}
-                    todo={t}
-                    index={i}
-                    autoFocus={t.id === focusId}
-                    onToggle={onToggle}
-                    onDelete={onDelete}
-                    onSave={onSave}
-                    onMove={moveItem}
-                    onRemind={onRemind}
-                    onDue={onDue}
-                    onRepeat={onRepeat}
-                    onEnter={onEnter}
-                    onEmptyBackspace={(id) => onEmptyBackspace(id, incomplete[i - 1]?.id)}
-                  />
-                ))}
-              </ul>
-            </SortableContext>
-            <DragOverlay>
-              {activeTodo ? (
-                <ul className="list drag-overlay">
-                  <TodoItem
-                    todo={activeTodo}
-                    index={0}
-                    editable={false}
-                    autoFocus={false}
-                    onToggle={() => {}}
-                    onDelete={() => {}}
-                    onSave={() => {}}
-                  />
-                </ul>
-              ) : null}
-            </DragOverlay>
-          </DndContext>
+          {routines.length > 0 && (
+            <>
+              <p className="group-label">
+                <span className="group-mark">↻</span> 루틴
+              </p>
+              {renderGroup('routine', routines, 0)}
+            </>
+          )}
+
+          {routines.length > 0 && others.length > 0 && <div className="group-sep" />}
+
+          {renderGroup('other', others, routines.length)}
 
           {completed.length > 0 && (
             <ul className="list">

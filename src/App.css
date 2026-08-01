@@ -1102,6 +1102,29 @@ body {
   text-decoration-color: var(--line-3);
 }
 
+/* 루틴 그룹 머리 */
+.group-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  color: var(--faint);
+}
+
+.group-mark {
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.group-sep {
+  height: 1px;
+  background: var(--line);
+  margin: 8px 0;
+}
+
 /* 배지·액션 묶음 — 데스크톱에서는 없는 셈 치고 기존 flex 배치를 그대로 쓴다 */
 .item-badges,
 .item-actions {
