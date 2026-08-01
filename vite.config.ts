@@ -21,6 +21,8 @@ export default defineConfig(async () => ({
       ? [
           VitePWA({
             registerType: "autoUpdate",
+            // 등록은 src/lib/pwa.ts 에서 직접 한다 (업데이트 확인·새로고침까지 다루려고)
+            injectRegister: null,
             includeAssets: ["icon-192.png", "icon-512.png"],
             manifest: {
               name: "할 일",
