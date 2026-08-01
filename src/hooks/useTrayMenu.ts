@@ -4,6 +4,7 @@ import { TrayIcon } from '@tauri-apps/api/tray';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { exit } from '@tauri-apps/plugin-process';
 import type { TodoView } from '../lib/types';
+import { isTauri } from '../lib/platform';
 
 const MAX_ITEMS = 6;
 
@@ -43,6 +44,7 @@ export function useTrayMenu(
   const prev = useRef<{ menu: Menu; items: (MenuItem | PredefinedMenuItem)[] } | null>(null);
 
   useEffect(() => {
+    if (!isTauri) return; // 웹에는 트레이가 없다
     let cancelled = false;
 
     void (async () => {

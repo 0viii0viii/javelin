@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { register, unregister, isRegistered } from '@tauri-apps/plugin-global-shortcut';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { isTauri } from '../lib/platform';
 
 export const HOTKEY_KEY = 'todo.hotkey';
 
@@ -15,6 +16,7 @@ export type HotkeyStatus = 'off' | 'ok' | 'conflict';
 
 /** 빠른 추가 창을 띄운다. 이미 있으면 다시 보여주기만(생성 비용 회피). */
 export async function openQuickWindow() {
+  if (!isTauri) return; // 웹에는 별도 창이 없다
   const existing = await WebviewWindow.getByLabel('quick');
   if (existing) {
     await existing.show();
@@ -56,6 +58,10 @@ export function useHotkey() {
   const current = useRef<string | null>(null);
 
   const apply = useCallback(async (accel: string) => {
+    if (!isTauri) {
+      setStatus('off'); // 웹에서는 전역 단축키 자체가 불가능
+      return;
+    }
     // 이전 등록 해제
     if (current.current) {
       try {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { isTauri } from '../lib/platform';
 
 export const ZOOM_KEY = 'todo.zoom';
 
@@ -14,6 +15,7 @@ export function readZoom(): number {
 
 /** 창 하나에 저장된 배율을 적용한다 (빠른 추가·알람 창도 이걸 쓴다). */
 export function applyZoom(scale: number) {
+  if (!isTauri) return; // 웹에서는 브라우저 자체 확대를 쓴다
   void getCurrentWebview()
     .setZoom(scale)
     .catch((e) => console.error('확대 적용 실패', e));

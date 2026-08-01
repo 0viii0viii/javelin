@@ -14,7 +14,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { trimTrailingEmpty } from '../lib/html';
 import { ScheduleButton } from './ScheduleButton';
-import { ddayLabel, isDueUrgent } from '../lib/date';
+import { ddayLabel, isDueUrgent, reminderLabel } from '../lib/date';
 import type { RepeatRule, TodoView } from '../lib/types';
 
 interface Props {
@@ -25,7 +25,7 @@ interface Props {
   onToggle: (todo: TodoView) => void;
   onDelete: (id: string) => void;
   onSave: (id: string, html: string) => void;
-  onRemind?: (id: string, iso: string | null) => void;
+  onRemind?: (id: string, iso: string | null, rule?: RepeatRule | null) => void;
   onDue?: (id: string, date: string | null) => void;
   onRepeat?: (id: string, rule: RepeatRule | null) => void;
   /** 편집 중 Enter — 바로 아래에 새 할 일을 만들고 그리로 포커스. */
@@ -127,12 +127,19 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
         </span>
       )}
 
+      {todo.remind_at && !todo.done && (
+        <span className="badge remind" title="알림">
+          {reminderLabel(todo.remind_at, todo.remind_rule)}
+        </span>
+      )}
+
       {onRemind && onDue && onRepeat && !todo.done && (
         <ScheduleButton
           remindAt={todo.remind_at}
+          remindRule={todo.remind_rule}
           dueDate={todo.due_date}
           repeat={todo.repeat}
-          onRemind={(iso) => onRemind(todo.id, iso)}
+          onRemind={(iso, rule) => onRemind(todo.id, iso, rule ?? null)}
           onDue={(d) => onDue(todo.id, d)}
           onRepeat={(r) => onRepeat(todo.id, r)}
         />

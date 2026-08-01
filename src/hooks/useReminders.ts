@@ -17,7 +17,11 @@ function plainText(html: string): string {
  * 알람과 같은 이유로 setTimeout 이 아니라 1초 틱으로 시각을 비교한다
  * (창이 숨거나 절전에서 깨어나도 유실되지 않게).
  */
-export function useReminders(todos: TodoView[], clear: (id: string) => void) {
+export function useReminders(
+  todos: TodoView[],
+  /** 발화 뒤 처리 — 반복이면 다음 시각으로, 아니면 해제. late 는 유예 시간을 넘겨 소리 없이 넘어간 경우. */
+  onFired: (todo: TodoView, late: boolean) => void,
+) {
   const [now, setNow] = useState(() => Date.now());
   const fired = useRef(new Set<string>());
 
@@ -34,8 +38,9 @@ export function useReminders(todos: TodoView[], clear: (id: string) => void) {
       const at = new Date(t.remind_at).getTime();
       if (at > now) continue;
       fired.current.add(key);
-      if (now - at <= GRACE_MS) openAlarmWindow(plainText(t.content));
-      clear(t.id); // 한 번 울리면 해제
+      const late = now - at > GRACE_MS;
+      if (!late) openAlarmWindow(plainText(t.content));
+      onFired(t, late);
     }
-  }, [now, todos, clear]);
+  }, [now, todos, onFired]);
 }

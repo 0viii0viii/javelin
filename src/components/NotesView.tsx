@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { useNotes } from '../hooks/useNotes';
 import { relativeTime } from '../lib/date';
+import { CONTEXT_LABEL } from '../lib/category';
 import type { Category, Note, NoteEntry } from '../lib/types';
 
 /** `키: 값` → {k, v}. 첫 콜론만 구분자 (값에 들어가는 `https://` 를 지키기 위해). */
@@ -175,6 +176,11 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
 
   return (
     <div className="notes">
+      <p className={`notes-space ctx-${category}`}>
+        <span className="ctx-dot" />
+        {CONTEXT_LABEL[category]} 메모
+      </p>
+
       <input
         ref={searchRef}
         type="search"

@@ -9,6 +9,7 @@ import { HotkeyPanel } from './HotkeyPanel';
 import { ZoomPanel } from './ZoomPanel';
 import { useZoom } from '../hooks/useZoom';
 import { useAutostart } from '../hooks/useAutostart';
+import { isTauri } from '../lib/platform';
 import { prettyAccelerator, type HotkeyStatus } from '../hooks/useHotkey';
 
 type Pane = 'menu' | 'calendar' | 'alarm' | 'hotkey' | 'zoom';
@@ -124,6 +125,7 @@ export function SettingsMenu({
 
   // 알람 창의 '다시 알림' — 알람 목록을 가진 여기서 다시 예약한다
   useEffect(() => {
+    if (!isTauri) return;
     let unlisten: (() => void) | undefined;
     void listen<{ message: string; minutes: number }>('alarm-snooze', (e) => {
       schedule(e.payload.minutes, e.payload.message);
@@ -206,37 +208,42 @@ export function SettingsMenu({
                 <span className="menu-arrow">{chevron}</span>
               </button>
 
-              <button type="button" className="menu-row" onClick={() => setPane('hotkey')}>
-                <span className={`menu-icon${hotkeyStatus === 'conflict' ? ' warn' : ''}`}>{icons.hotkey}</span>
-                <span className="menu-label">빠른 추가</span>
-                {hotkey && hotkeyStatus !== 'off' && (
-                  <span className="menu-key">{prettyAccelerator(hotkey)}</span>
-                )}
-                <span className="menu-arrow">{chevron}</span>
-              </button>
+              {/* 아래 셋은 데스크톱 전용 — 웹(PWA)에서는 감춘다 */}
+              {isTauri && (
+                <>
+                  <button type="button" className="menu-row" onClick={() => setPane('hotkey')}>
+                    <span className={`menu-icon${hotkeyStatus === 'conflict' ? ' warn' : ''}`}>{icons.hotkey}</span>
+                    <span className="menu-label">빠른 추가</span>
+                    {hotkey && hotkeyStatus !== 'off' && (
+                      <span className="menu-key">{prettyAccelerator(hotkey)}</span>
+                    )}
+                    <span className="menu-arrow">{chevron}</span>
+                  </button>
 
-              <button type="button" className="menu-row" onClick={() => setPane('zoom')}>
-                <span className="menu-icon">{icons.zoom}</span>
-                <span className="menu-label">글자 크기</span>
-                <span className="menu-value">{Math.round(zoom * 100)}%</span>
-                <span className="menu-arrow">{chevron}</span>
-              </button>
+                  <button type="button" className="menu-row" onClick={() => setPane('zoom')}>
+                    <span className="menu-icon">{icons.zoom}</span>
+                    <span className="menu-label">글자 크기</span>
+                    <span className="menu-value">{Math.round(zoom * 100)}%</span>
+                    <span className="menu-arrow">{chevron}</span>
+                  </button>
 
-              <button
-                type="button"
-                className="menu-row"
-                disabled={!autostart.available || autostart.busy}
-                title={
-                  autostart.available
-                    ? '컴퓨터를 켤 때 트레이에 자동으로 상주합니다'
-                    : '개발 빌드에서는 설정할 수 없어요'
-                }
-                onClick={() => void autostart.toggle()}
-              >
-                <span className="menu-icon">{icons.power}</span>
-                <span className="menu-label">자동 실행</span>
-                <span className={`menu-switch${autostart.enabled ? ' on' : ''}`} aria-hidden />
-              </button>
+                  <button
+                    type="button"
+                    className="menu-row"
+                    disabled={!autostart.available || autostart.busy}
+                    title={
+                      autostart.available
+                        ? '컴퓨터를 켤 때 트레이에 자동으로 상주합니다'
+                        : '개발 빌드에서는 설정할 수 없어요'
+                    }
+                    onClick={() => void autostart.toggle()}
+                  >
+                    <span className="menu-icon">{icons.power}</span>
+                    <span className="menu-label">자동 실행</span>
+                    <span className={`menu-switch${autostart.enabled ? ' on' : ''}`} aria-hidden />
+                  </button>
+                </>
+              )}
 
               <button type="button" className="menu-row" onClick={() => setTheme(nextTheme)}>
                 <span className="menu-icon">{theme === 'light' ? icons.sun : icons.moon}</span>

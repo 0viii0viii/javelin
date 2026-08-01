@@ -8,7 +8,9 @@ import { useWorkspace } from '../hooks/useWorkspace';
 import { useTrayMenu } from '../hooks/useTrayMenu';
 import { useReminders } from '../hooks/useReminders';
 import { openQuickWindow, useHotkey } from '../hooks/useHotkey';
+import { isTauri } from '../lib/platform';
 import { VIEWS, VIEW_LABEL } from '../lib/category';
+import { nextReminderAt } from '../lib/date';
 import { DaySection } from './DaySection';
 import { NotesView } from './NotesView';
 import { SettingsMenu } from './SettingsMenu';
@@ -63,7 +65,8 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     document.addEventListener('visibilitychange', onVisible);
 
     let unlisten: (() => void) | undefined;
-    getCurrentWindow()
+    if (isTauri)
+      getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
         if (focused) void refetch();
       })
@@ -81,6 +84,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
 
   // 빠른 추가 창에서 항목이 들어오면 바로 반영
   useEffect(() => {
+    if (!isTauri) return;
     let unlisten: (() => void) | undefined;
     void listen('todo-added', () => void refetch()).then((fn) => {
       unlisten = fn;
@@ -164,8 +168,18 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     () => days.find((d) => d.dateStr === todayStr)?.items.filter((t) => !t.done) ?? [],
     [days, todayStr],
   );
-  const clearReminder = useCallback((id: string) => void setReminder(id, null), [setReminder]);
-  useReminders(allOpen, clearReminder);
+  // 알림이 울린 뒤: 반복이면 다음 시각으로 넘기고, 1회성이면 해제한다
+  const handleFired = useCallback(
+    (todo: (typeof allOpen)[number]) => {
+      if (todo.remind_rule && todo.remind_at) {
+        void setReminder(todo.id, nextReminderAt(todo.remind_at, todo.remind_rule), todo.remind_rule);
+      } else {
+        void setReminder(todo.id, null);
+      }
+    },
+    [setReminder],
+  );
+  useReminders(allOpen, handleFired);
 
   async function handleAdd() {
     const id = await add(context);

@@ -1164,6 +1164,14 @@ body {
   padding: 1px 5px;
 }
 
+.badge.remind {
+  font-family: var(--font-mono);
+  color: var(--amber);
+  border-color: var(--amber-line);
+  background: var(--amber-bg);
+  font-size: 9.5px;
+}
+
 .badge.due {
   color: var(--soft);
   border-color: var(--line-2);
@@ -1194,8 +1202,8 @@ body {
   right: 0;
   top: calc(100% + 6px);
   z-index: 25;
-  width: 224px;
-  padding: 10px;
+  width: 246px;
+  padding: 9px;
   background: var(--panel);
   border: 1px solid var(--line-2);
   border-radius: 8px;
@@ -1206,16 +1214,16 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin: 0 0 6px;
-  font-size: 10.5px;
+  margin: 0 0 4px;
+  font-size: 10px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--faint);
 }
 
 .sched-label:not(:first-child) {
-  margin-top: 12px;
-  padding-top: 10px;
+  margin-top: 8px;
+  padding-top: 7px;
   border-top: 1px solid var(--line);
 }
 
@@ -1227,22 +1235,24 @@ body {
   letter-spacing: 0;
 }
 
-.sched-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 4px;
-}
-
+.sched-grid,
 .sched-repeats {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  gap: 3px;
+}
+
+.sched-grid > *,
+.sched-repeats > * {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
 }
 
 .sched-chip {
-  padding: 5px 8px;
+  padding: 4px 3px;
   font-family: var(--font-ui);
-  font-size: 11.5px;
+  font-size: 10.5px;
+  white-space: nowrap;
   color: var(--soft);
   background: none;
   border: 1px solid var(--line-2);
@@ -1267,18 +1277,28 @@ body {
   cursor: default;
 }
 
+.sched-hint {
+  font-size: 11.5px;
+  color: var(--faint);
+  margin-left: 2px;
+}
+
 .sched-time {
   display: flex;
   align-items: center;
-  gap: 3px;
-  margin-top: 6px;
+  gap: 2px;
+  margin-top: 5px;
 }
 
 .sched-time .alarm-hh,
 .sched-time .alarm-mm {
-  width: 36px;
-  font-size: 13px;
-  padding: 3px 0;
+  width: 32px;
+  font-size: 12.5px;
+  padding: 2px 0;
+}
+
+.sched-remind-rules {
+  margin-top: 4px;
 }
 
 .sched-ok {
@@ -1311,10 +1331,10 @@ body {
 
 .sched-date {
   width: 100%;
-  margin-top: 6px;
-  padding: 5px 8px;
+  margin-top: 4px;
+  padding: 3px 6px;
   font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 11px;
   color: var(--ink);
   background: var(--field-2);
   border: 1px solid var(--line-2);
@@ -1324,12 +1344,6 @@ body {
 .sched-date:focus {
   outline: none;
   border-color: var(--accent-line);
-}
-
-.sched-note {
-  margin: 8px 0 0;
-  font-size: 10px;
-  color: var(--faint);
 }
 
 /* 항목 알림 */
@@ -1523,6 +1537,23 @@ body {
 }
 
 /* ===================== 메모 ===================== */
+.notes-space {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 10px;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.notes-space.ctx-work {
+  color: var(--work);
+}
+
+.notes-space.ctx-life {
+  color: var(--life);
+}
+
 .notes {
   min-height: 100vh;
   padding: 30px 0 60px;
@@ -2463,5 +2494,90 @@ body {
   50% {
     transform: scale(1);
     opacity: 1;
+  }
+}
+
+
+/* ===================== 터치 기기 (PWA / 모바일) ===================== */
+/* hover 가 없는 기기에서는 '마우스를 올려야 보이는' 액션이 영영 안 보인다 → 항상 노출 */
+@media (hover: none) {
+  .act,
+  .drag,
+  .postit-pin,
+  .postit-copy {
+    opacity: 0.55;
+  }
+
+  .item:hover,
+  .postit:hover {
+    background: none;
+  }
+
+  /* 손가락으로 누를 수 있는 크기 확보 */
+  .act {
+    padding: 7px 8px;
+  }
+
+  .item input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+/* 좁은 화면 */
+@media (max-width: 620px) {
+  .app {
+    padding: 58px 14px 0;
+  }
+
+  /* 상단 바가 겹치지 않게 한 줄씩 */
+  .tabbar {
+    top: 8px;
+    left: 12px;
+    right: auto;
+    margin: 0;
+  }
+
+  .corner-actions {
+    top: 8px;
+    right: 12px;
+  }
+
+  .day.is-today {
+    padding-top: 12px;
+  }
+
+  .note-grid {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 8px;
+  }
+
+  /* 팝오버가 화면 밖으로 나가지 않게 */
+  .set-pop,
+  .sched-pop,
+  .remind-pop {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: auto;
+    width: auto;
+    max-width: none;
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+
+  .note-modal {
+    width: 100%;
+    max-height: 88vh;
+  }
+
+  .note-overlay {
+    padding: 12px;
+  }
+
+  /* 홈 화면에서 실행했을 때 노치·홈 인디케이터 영역 확보 */
+  body {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
   }
 }

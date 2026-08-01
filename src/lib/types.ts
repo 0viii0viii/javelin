@@ -16,6 +16,7 @@ export interface Todo {
   sort_order: number;
   category: Category;
   remind_at: string | null;
+  remind_rule: RepeatRule | null; // 알림 반복 (null 이면 1회성)
   due_date: string | null; // YYYY-MM-DD
   repeat: RepeatRule | null;
 }

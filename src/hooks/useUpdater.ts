@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { relaunch } from '@tauri-apps/plugin-process';
+import { isTauri } from '../lib/platform';
 
 type Status = 'idle' | 'downloading' | 'error';
 
@@ -10,6 +11,7 @@ export function useUpdater() {
   const [status, setStatus] = useState<Status>('idle');
 
   useEffect(() => {
+    if (!isTauri) return; // 웹은 새로고침이면 최신
     check()
       .then((u) => {
         if (u) setUpdate(u);

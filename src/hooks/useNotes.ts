@@ -58,6 +58,10 @@ export function useNotes(userId: string | undefined, category: Category) {
       setLoading(false);
       return;
     }
+    // 공간이 바뀌면 목록을 즉시 비운다.
+    // 안 그러면 새 목록이 도착할 때까지 '이전 공간의 메모'가 그대로 보여서
+    // 전환이 안 된 것처럼 느껴진다.
+    setNotes([]);
     setLoading(true);
     void load();
   }, [userId, load]);

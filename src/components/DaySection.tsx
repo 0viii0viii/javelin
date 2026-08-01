@@ -32,7 +32,7 @@ interface Props {
   onDelete: (id: string) => void;
   onSave: (id: string, html: string) => void;
   onReorder: (orderedIds: string[]) => void;
-  onRemind: (id: string, iso: string | null) => void;
+  onRemind: (id: string, iso: string | null, rule?: RepeatRule | null) => void;
   onDue: (id: string, date: string | null) => void;
   onRepeat: (id: string, rule: RepeatRule | null) => void;
   onEnter: (afterId: string) => void;
@@ -47,7 +47,7 @@ interface RowProps {
   onDelete: (id: string) => void;
   onSave: (id: string, html: string) => void;
   onMove: (id: string, dir: -1 | 1) => void;
-  onRemind: (id: string, iso: string | null) => void;
+  onRemind: (id: string, iso: string | null, rule?: RepeatRule | null) => void;
   onDue: (id: string, date: string | null) => void;
   onRepeat: (id: string, rule: RepeatRule | null) => void;
   onEnter: (afterId: string) => void;

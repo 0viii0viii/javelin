@@ -122,6 +122,48 @@ export function nextOccurrence(
 }
 
 /**
+ * 반복 알림의 다음 시각 — 시:분은 유지하고 날짜만 규칙대로 민다.
+ * 앱이 꺼져 있어 여러 회차를 놓쳤어도 '지금 이후'가 될 때까지 진행한다.
+ */
+export function nextReminderAt(
+  iso: string,
+  rule: 'daily' | 'weekdays' | 'weekly' | 'monthly',
+  now = Date.now(),
+): string {
+  const d = new Date(iso);
+  let guard = 0;
+  do {
+    if (rule === 'daily') d.setDate(d.getDate() + 1);
+    else if (rule === 'weekly') d.setDate(d.getDate() + 7);
+    else if (rule === 'weekdays') {
+      do {
+        d.setDate(d.getDate() + 1);
+      } while (d.getDay() === 0 || d.getDay() === 6); // 토·일 건너뜀
+    } else {
+      // 매월 같은 날. 그 날이 없는 달이면 말일로.
+      const day = d.getDate();
+      d.setDate(1);
+      d.setMonth(d.getMonth() + 1);
+      const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+      d.setDate(Math.min(day, last));
+    }
+  } while (d.getTime() <= now && ++guard < 500);
+  return d.toISOString();
+}
+
+/** 반복 알림 표시: "매일 14:00" · "매주 금 15:00" · "평일 09:00" · "매월 1일 10:00". */
+const weekdayFmt = new Intl.DateTimeFormat('ko-KR', { weekday: 'short' });
+export function reminderLabel(iso: string, rule: 'daily' | 'weekdays' | 'weekly' | 'monthly' | null): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false });
+  if (!rule) return time;
+  if (rule === 'daily') return `매일 ${time}`;
+  if (rule === 'weekdays') return `평일 ${time}`;
+  if (rule === 'weekly') return `매주 ${weekdayFmt.format(d)} ${time}`;
+  return `매월 ${d.getDate()}일 ${time}`;
+}
+
+/**
  * 달력 그리드용 6주(42칸) 날짜 배열. 일요일 시작.
  * 각 칸은 { str, day, inMonth }.
  */

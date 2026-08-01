@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { enable, disable, isEnabled } from '@tauri-apps/plugin-autostart';
+import { isTauri } from '../lib/platform';
 
 /**
  * 로그인 시 자동 실행.
@@ -12,6 +13,10 @@ export function useAutostart() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    if (!isTauri) {
+      setAvailable(false);
+      return;
+    }
     let alive = true;
     void (async () => {
       try {

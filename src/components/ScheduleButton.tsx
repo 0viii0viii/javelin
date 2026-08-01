@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { addDays, localTodayStr } from '../lib/date';
+import { addDays, localTodayStr, reminderLabel } from '../lib/date';
 import type { RepeatRule } from '../lib/types';
 
 interface Props {
   remindAt: string | null;
+  remindRule: RepeatRule | null;
   dueDate: string | null;
   repeat: RepeatRule | null;
-  onRemind: (iso: string | null) => void;
+  onRemind: (iso: string | null, rule?: RepeatRule | null) => void;
   onDue: (date: string | null) => void;
   onRepeat: (rule: RepeatRule | null) => void;
 }
@@ -33,12 +34,16 @@ const icon = (
   </svg>
 );
 
-function hhmm(iso: string): string {
-  return new Date(iso).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
-}
-
 /** 항목의 시간 관련 설정을 한곳에: 알림 · 마감일 · 반복. */
-export function ScheduleButton({ remindAt, dueDate, repeat, onRemind, onDue, onRepeat }: Props) {
+export function ScheduleButton({
+  remindAt,
+  remindRule,
+  dueDate,
+  repeat,
+  onRemind,
+  onDue,
+  onRepeat,
+}: Props) {
   const [open, setOpen] = useState(false);
   const [hh, setHh] = useState('');
   const [mm, setMm] = useState('00');
@@ -66,17 +71,18 @@ export function ScheduleButton({ remindAt, dueDate, repeat, onRemind, onDue, onR
   }, [open]);
 
   function remindIn(min: number) {
-    onRemind(new Date(Date.now() + min * 60_000).toISOString());
+    onRemind(new Date(Date.now() + min * 60_000).toISOString(), null); // 'N분 후' 는 1회성
     setOpen(false);
   }
 
-  function remindAtTime() {
+  /** 시각 지정 — 지금 고른 반복 규칙을 함께 적용한다. */
+  function remindAtTime(rule: RepeatRule | null) {
     const h = Math.min(23, Math.max(0, Number(hh) || 0));
     const m = Math.min(59, Math.max(0, Number(mm) || 0));
     const d = new Date();
     d.setHours(h, m, 0, 0);
-    if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); // 지난 시각이면 내일
-    onRemind(d.toISOString());
+    if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1); // 지난 시각이면 내일부터
+    onRemind(d.toISOString(), rule);
     setOpen(false);
   }
 
@@ -94,7 +100,10 @@ export function ScheduleButton({ remindAt, dueDate, repeat, onRemind, onDue, onR
 
       {open && (
         <div className="sched-pop" role="dialog" aria-label="일정 설정">
-          <p className="sched-label">알림{remindAt && <span className="sched-cur">{hhmm(remindAt)}</span>}</p>
+          <p className="sched-label">
+            알림
+            {remindAt && <span className="sched-cur">{reminderLabel(remindAt, remindRule)}</span>}
+          </p>
           <div className="sched-grid">
             {REMIND_PRESETS.map((p) => (
               <button key={p.min} type="button" className="sched-chip" onClick={() => remindIn(p.min)}>
@@ -102,6 +111,7 @@ export function ScheduleButton({ remindAt, dueDate, repeat, onRemind, onDue, onR
               </button>
             ))}
           </div>
+
           <div className="sched-time">
             <input
               type="text"
@@ -120,14 +130,25 @@ export function ScheduleButton({ remindAt, dueDate, repeat, onRemind, onDue, onR
               aria-label="분"
               onChange={(e) => /^\d{0,2}$/.test(e.target.value) && setMm(e.target.value)}
             />
-            <button type="button" className="sched-ok" onClick={remindAtTime}>
-              이 시각
-            </button>
+            <span className="sched-hint">에</span>
             {remindAt && (
               <button type="button" className="sched-x" aria-label="알림 해제" onClick={() => onRemind(null)}>
                 ×
               </button>
             )}
+          </div>
+
+          <div className="sched-repeats sched-remind-rules" title="이 시각에 한 번만 또는 반복해서">
+            {REPEATS.map((r) => (
+              <button
+                key={`remind-${r.label}`}
+                type="button"
+                className="sched-chip"
+                onClick={() => remindAtTime(r.value)}
+              >
+                {r.value === null ? '한 번' : r.label}
+              </button>
+            ))}
           </div>
 
           <p className="sched-label">마감일</p>
@@ -153,7 +174,7 @@ export function ScheduleButton({ remindAt, dueDate, repeat, onRemind, onDue, onR
             onChange={(e) => onDue(e.target.value || null)}
           />
 
-          <p className="sched-label">반복</p>
+          <p className="sched-label" title="완료하면 다음 회차가 자동으로 생깁니다">할 일 반복</p>
           <div className="sched-repeats">
             {REPEATS.map((r) => (
               <button
@@ -166,7 +187,6 @@ export function ScheduleButton({ remindAt, dueDate, repeat, onRemind, onDue, onR
               </button>
             ))}
           </div>
-          <p className="sched-note">완료하면 다음 회차가 자동으로 생깁니다.</p>
         </div>
       )}
     </div>

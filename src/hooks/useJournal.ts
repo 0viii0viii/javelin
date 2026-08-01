@@ -244,13 +244,20 @@ export function useJournal(userId: string | undefined) {
     if (error) setError(error.message);
   }, []);
 
-  /** 이 항목에 알림 걸기/해제 (ISO 문자열 또는 null). */
-  const setReminder = useCallback(async (id: string, remind_at: string | null) => {
-    setIncomplete((prev) => prev.map((t) => (t.id === id ? { ...t, remind_at } : t)));
-    setCompleted((prev) => prev.map((t) => (t.id === id ? { ...t, remind_at } : t)));
-    const { error } = await supabase.from('todos').update({ remind_at }).eq('id', id);
-    if (error) setError(error.message);
-  }, []);
+  /**
+   * 알림 걸기/해제. remind_rule 을 주면 반복 알림이 되어 울린 뒤 다음 시각으로 넘어간다.
+   * remind_at 을 null 로 주면 규칙까지 함께 해제한다.
+   */
+  const setReminder = useCallback(
+    async (id: string, remind_at: string | null, remind_rule: RepeatRule | null = null) => {
+      const patch = { remind_at, remind_rule: remind_at ? remind_rule : null };
+      setIncomplete((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+      setCompleted((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
+      const { error } = await supabase.from('todos').update(patch).eq('id', id);
+      if (error) setError(error.message);
+    },
+    [],
+  );
 
   // 드래그 재정렬: 낙관적으로 로컬 순서를 바꾸고 sort_order 를 일괄 저장.
   // orderedVisibleIds 는 현재 탭에서 '보이는' 미완료 항목의 새 순서.

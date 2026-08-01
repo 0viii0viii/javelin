@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { THEME_KEY, normalizeTheme } from '../lib/theme';
+import { isTauri } from '../lib/platform';
 
 export interface Alarm {
   id: string;
@@ -21,6 +22,16 @@ function read(): Alarm[] {
 
 /** 화면 정중앙에 알람 창을 띄운다 (항상 위, 테두리 없음). 할 일 알림도 이걸 쓴다. */
 export function openAlarmWindow(message: string) {
+  // 웹(PWA)에는 별도 창을 띄울 수 없다 → 브라우저 알림으로 대체
+  if (!isTauri) {
+    if (typeof Notification === 'undefined') return;
+    const show = () => new Notification('할 일', { body: message, tag: 'todo-alarm' });
+    if (Notification.permission === 'granted') show();
+    else if (Notification.permission !== 'denied') {
+      void Notification.requestPermission().then((p) => p === 'granted' && show());
+    }
+    return;
+  }
   const theme = normalizeTheme(localStorage.getItem(THEME_KEY));
   const w = new WebviewWindow(`alarm-${crypto.randomUUID()}`, {
     url: `alarm.html?msg=${encodeURIComponent(message)}&theme=${theme}`,
