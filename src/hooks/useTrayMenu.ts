@@ -3,17 +3,18 @@ import { Menu, MenuItem, PredefinedMenuItem } from '@tauri-apps/api/menu';
 import { TrayIcon } from '@tauri-apps/api/tray';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { exit } from '@tauri-apps/plugin-process';
+import { toSummary } from '../lib/html';
 import type { TodoView } from '../lib/types';
 import { isTauri } from '../lib/platform';
 
 const MAX_ITEMS = 6;
 
-/** HTML 본문 → 트레이에 넣을 한 줄 텍스트. */
+/**
+ * HTML 본문 → 트레이에 넣을 한 줄 텍스트.
+ * textContent 로 뽑으면 제목과 하위 항목이 구분자 없이 붙어버린다("회의 준비서류 챙기기").
+ */
 function plainLine(html: string): string {
-  const tmp = document.createElement('div');
-  tmp.innerHTML = html;
-  const text = (tmp.textContent || '').replace(/\s+/g, ' ').trim();
-  return text.length > 42 ? `${text.slice(0, 42)}…` : text || '(빈 항목)';
+  return toSummary(html, 42) || '(빈 항목)';
 }
 
 async function showMain() {

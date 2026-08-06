@@ -1,15 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { openAlarmWindow } from './useAlarms';
+import { toSummary } from '../lib/html';
 import type { TodoView } from '../lib/types';
 
 /** 지각 허용 폭 — 앱이 꺼져 있던 사이 한참 지난 알림은 소음이라 조용히 정리한다. */
 const GRACE_MS = 5 * 60_000;
 
+/** 알람 창에 보여줄 한 줄. 하위 항목은 ' · ' 로 이어 붙인다. */
 function plainText(html: string): string {
-  const tmp = document.createElement('div');
-  tmp.innerHTML = html;
-  const t = (tmp.textContent || '').replace(/\s+/g, ' ').trim();
-  return t.length > 60 ? `${t.slice(0, 60)}…` : t || '할 일';
+  return toSummary(html, 60) || '할 일';
 }
 
 /**

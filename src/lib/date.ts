@@ -75,11 +75,14 @@ export function relativeTime(iso: string, now = new Date()): string {
   return shortDateFmt.format(then);
 }
 
+/** 두 날짜(YYYY-MM-DD) 사이의 일수. a 가 b 보다 뒤면 양수. */
+export function daysBetween(a: string, b: string): number {
+  return Math.round((strToDate(a).getTime() - strToDate(b).getTime()) / 86_400_000);
+}
+
 /** 마감일 D-day 라벨: "D-DAY" · "D-3" · "D+2"(지남). */
 export function ddayLabel(due: string, todayStr = localTodayStr()): string {
-  const diff = Math.round(
-    (strToDate(due).getTime() - strToDate(todayStr).getTime()) / 86_400_000,
-  );
+  const diff = daysBetween(due, todayStr);
   if (diff === 0) return 'D-DAY';
   return diff > 0 ? `D-${diff}` : `D+${-diff}`;
 }
@@ -172,6 +175,11 @@ export function monthGrid(year: number, month0: number) {
   const start = new Date(year, month0, 1 - first.getDay()); // 그 주 일요일
   return Array.from({ length: 42 }, (_, i) => {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-    return { str: dateToStr(d), day: d.getDate(), inMonth: d.getMonth() === month0 };
+    return {
+      str: dateToStr(d),
+      day: d.getDate(),
+      inMonth: d.getMonth() === month0,
+      dow: d.getDay(), // 0=일 … 6=토
+    };
   });
 }

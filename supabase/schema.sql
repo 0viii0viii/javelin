@@ -73,3 +73,35 @@ create policy "notes delete own" on public.notes for delete using (auth.uid() = 
 
 create index if not exists notes_live_idx
   on public.notes (user_id, category, deleted_at, pinned, updated_at desc);
+
+-- 일정 (캘린더 — 기념일·약속) --------------------------------------------------
+-- 할 일과 따로 두는 이유: 일정엔 완료·이월 개념이 없고, 기념일은 매년 돌아오며
+-- 날짜가 지나도 사라지면 안 된다. 업무/일상 공간 구분도 두지 않는다(일정은 하나로).
+create table if not exists public.events (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users(id) on delete cascade default auth.uid(),
+  title      text not null check (char_length(title) between 1 and 200),
+  date       date not null,                     -- 시작일. 기념일이면 '원년'(1998-03-12)
+  end_date   date,                              -- 여러 날 걸치는 일정의 마지막 날
+  time       text,                              -- 'HH:MM' — 없으면 종일
+  yearly     boolean not null default false,    -- 매년 반복(생일·기념일)
+  kind       text not null default 'event'      -- 달력에 아이콘·색으로 구분해 표시
+               check (kind in ('event','birthday','anniversary','trip','meeting','deadline')),
+  note       text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+alter table public.events enable row level security;
+
+drop policy if exists "events select own" on public.events;
+drop policy if exists "events insert own" on public.events;
+drop policy if exists "events update own" on public.events;
+drop policy if exists "events delete own" on public.events;
+
+create policy "events select own" on public.events for select using (auth.uid() = user_id);
+create policy "events insert own" on public.events for insert with check (auth.uid() = user_id);
+create policy "events update own" on public.events for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "events delete own" on public.events for delete using (auth.uid() = user_id);
+
+create index if not exists events_user_date_idx on public.events (user_id, date);

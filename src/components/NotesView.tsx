@@ -3,25 +3,46 @@ import { openUrl } from '@tauri-apps/plugin-opener';
 import { useNotes } from '../hooks/useNotes';
 import { relativeTime } from '../lib/date';
 import { CONTEXT_LABEL } from '../lib/category';
+import {
+  entryText,
+  fieldsOf,
+  isUrl,
+  labelOf,
+  newEntry,
+  primaryValue,
+  rawFields,
+  valuesOf,
+  withFields,
+} from '../lib/note';
 import type { Category, Note, NoteEntry } from '../lib/types';
 
-/** `키: 값` → {k, v}. 첫 콜론만 구분자 (값에 들어가는 `https://` 를 지키기 위해). */
-function parseEntryLine(line: string): { k: string; v: string } {
-  const i = line.indexOf(':');
-  if (i === -1) return { k: '', v: line.trim() };
-  return { k: line.slice(0, i).trim(), v: line.slice(i + 1).trim() };
-}
-
-function newEntry(line: string): NoteEntry {
-  return { id: crypto.randomUUID(), ...parseEntryLine(line), at: new Date().toISOString() };
-}
-
-function isUrl(v: string): boolean {
-  return /^https?:\/\/\S+$/i.test(v);
-}
-
 function entryMatches(e: NoteEntry, q: string): boolean {
-  return `${e.k} ${e.v}`.toLowerCase().includes(q);
+  return entryText(e).toLowerCase().includes(q);
+}
+
+/** 카드에 그릴 한 줄. 라벨 줄은 복사할 값이 없다. */
+interface PreviewRow {
+  key: string;
+  text: string;
+  label: boolean;
+}
+
+/** 카드에 보여줄 줄 목록 — 라벨을 값 위에 따로 놓아 값이 카드 폭을 다 쓰게 한다. */
+function previewRows(entries: NoteEntry[], max: number): { rows: PreviewRow[]; rest: number } {
+  const rows: PreviewRow[] = [];
+  let cut = 0;
+  for (const e of entries) {
+    const label = labelOf(e);
+    const values = valuesOf(e);
+    const need = (label ? 1 : 0) + values.length;
+    if (rows.length + need > max) {
+      cut += values.length;
+      continue;
+    }
+    if (label) rows.push({ key: `${e.id}:label`, text: label, label: true });
+    values.forEach((v, i) => rows.push({ key: `${e.id}:${i}`, text: v, label: false }));
+  }
+  return { rows, rest: cut };
 }
 
 /** 제목·태그·항목(키·값) 전체에서 검색. */
@@ -115,11 +136,11 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
   const openNote = openId ? notes.find((n) => n.id === openId) : undefined;
 
   const handleCopy = useCallback(
-    async (note: Note, entry: NoteEntry) => {
-      if (!entry.v) return;
-      if (await copyText(entry.v)) {
+    async (note: Note, value: string, label?: string) => {
+      if (!value) return;
+      if (await copyText(value)) {
         void touch(note.id);
-        notify(`${entry.k || note.title || '값'} 복사됨`);
+        notify(`${label || note.title || '값'} 복사됨`);
       }
     },
     [touch, notify],
@@ -166,10 +187,10 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
       e.preventDefault();
       searchRef.current?.focus();
     } else if ((e.metaKey || e.ctrlKey) && e.key === 'c' && note) {
-      const first = note.entries.find((x) => x.v);
+      const first = note.entries.find((x) => primaryValue(x));
       if (first) {
         e.preventDefault();
-        void handleCopy(note, first);
+        void handleCopy(note, primaryValue(first), labelOf(first));
       }
     }
   }
@@ -226,16 +247,24 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
         {filtered.map((n, i) => {
           // 검색 중이면 '걸린 항목'을 우선해서 보여준다
           const hits = q ? n.entries.filter((e) => entryMatches(e, q)) : [];
-          const shown = (hits.length ? hits : n.entries).slice(0, 3);
-          const rest = (hits.length ? hits : n.entries).length - shown.length;
+          const { rows, rest } = previewRows(hits.length ? hits : n.entries, 5);
 
           return (
             <div
               key={n.id}
               role="button"
-              tabIndex={-1}
+              // Tab 으로도 카드에 닿게 한다 (그리드의 방향키 이동은 아는 사람만 쓰는 단축키다)
+              tabIndex={0}
+              aria-label={n.title || '제목 없음'}
               className={`postit${n.pinned ? ' pinned' : ''}${i === cursor ? ' cursor' : ''}`}
               onClick={() => handleOpen(n.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  handleOpen(n.id);
+                }
+              }}
+              onFocus={() => setCursor(i)}
             >
               <div className="postit-head">
                 <span className="postit-title">{n.title || '제목 없음'}</span>
@@ -255,13 +284,18 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
                 </button>
               </div>
 
-              {shown.length > 0 && (
+              {rows.length > 0 && (
                 <div className="postit-preview">
-                  {shown.map((e) => (
-                    <div key={e.id} className="postit-line">
-                      {e.k && <b>{e.k}</b>}
-                      <span className="postit-val">{e.v}</span>
-                      {e.v && (
+                  {rows.map((r) =>
+                    r.label ? (
+                      <span key={r.key} className="postit-label" title={r.text}>
+                        {r.text}
+                      </span>
+                    ) : (
+                      <div key={r.key} className="postit-line">
+                        <span className="postit-val" title={r.text}>
+                          {r.text}
+                        </span>
                         <button
                           type="button"
                           className="postit-copy"
@@ -269,7 +303,7 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
                           title="값 복사"
                           onClick={(ev) => {
                             ev.stopPropagation();
-                            void handleCopy(n, e);
+                            void handleCopy(n, r.text);
                           }}
                         >
                           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -277,9 +311,9 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
                             <path d="M5 15V5a2 2 0 0 1 2-2h10" />
                           </svg>
                         </button>
-                      )}
-                    </div>
-                  ))}
+                      </div>
+                    ),
+                  )}
                   {rest > 0 && <span className="postit-more">＋{rest}</span>}
                 </div>
               )}
@@ -307,7 +341,7 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
           note={openNote}
           onSave={update}
           onDelete={() => handleDelete(openNote)}
-          onCopy={(entry) => void handleCopy(openNote, entry)}
+          onCopy={(value, label) => void handleCopy(openNote, value, label)}
           onClose={() => {
             // 아무것도 안 적은 빈 노트는 남기지 않는다
             const n = openNote;
@@ -346,7 +380,7 @@ interface ModalProps {
   note: Note;
   onSave: (id: string, patch: Partial<Pick<Note, 'title' | 'entries' | 'tags'>>) => void;
   onDelete: () => void;
-  onCopy: (entry: NoteEntry) => void;
+  onCopy: (value: string, label?: string) => void;
   onClose: () => void;
 }
 
@@ -355,23 +389,48 @@ function NoteModal({ note, onSave, onDelete, onCopy, onClose }: ModalProps) {
   const [tags, setTags] = useState<string[]>(note.tags ?? []);
   const [entries, setEntries] = useState<NoteEntry[]>(note.entries ?? []);
   const [draft, setDraft] = useState('');
+  const draftRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLInputElement>(null);
+  const modalRef = useRef<HTMLDivElement>(null);
   const saveTitle = useDebouncedSave<string>((t) => onSave(note.id, { title: t }), 500);
   const saveTags = useDebouncedSave<string[]>((t) => onSave(note.id, { tags: t }), 400);
   const saveEntries = useDebouncedSave<NoteEntry[]>((e) => onSave(note.id, { entries: e }), 500);
-
-  // Esc 로 닫기
-  useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
 
   function commitEntries(next: NoteEntry[]) {
     setEntries(next);
     saveEntries(next);
   }
+
+  /** 닫을 때 적다 만 빈 칸·빈 항목을 정리한다 (저장은 언마운트 플러시가 마무리). */
+  const handleClose = useCallback(() => {
+    const cleaned = entries
+      .map((e) => withFields(e, fieldsOf(e)))
+      .filter((e) => fieldsOf(e).length > 0);
+    if (JSON.stringify(cleaned) !== JSON.stringify(entries)) {
+      setEntries(cleaned);
+      saveEntries(cleaned);
+    }
+    onClose();
+    // saveEntries 는 매 렌더 새로 만들어지므로 의존성에서 뺀다 (내부에서 최신 fn 을 참조한다)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entries, onClose]);
+
+  // Esc 로 닫기
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') handleClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [handleClose]);
+
+  // 열릴 때 포커스를 모달 안으로. 제목이 이미 있어도 옮긴다 —
+  // 안 그러면 화면만 덮이고 키보드는 뒤쪽 목록에 남아 Esc 외엔 아무것도 못 한다.
+  useEffect(() => {
+    titleRef.current?.focus();
+    if (note.title) titleRef.current?.setSelectionRange(note.title.length, note.title.length);
+    // 노트를 바꿔 열 때마다 다시 잡는다
+  }, [note.id, note.title]);
 
   function addDraft() {
     const line = draft.trim();
@@ -394,16 +453,16 @@ function NoteModal({ note, onSave, onDelete, onCopy, onClose }: ModalProps) {
     <div
       className="note-overlay"
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) handleClose();
       }}
     >
-      <div className="note-modal" role="dialog" aria-label="노트 편집">
+      <div className="note-modal" role="dialog" aria-modal="true" aria-label="노트 편집" ref={modalRef}>
         <header className="note-head">
           <input
             className="note-title"
             value={title}
             placeholder="제목"
-            autoFocus={!note.title}
+            ref={titleRef}
             spellCheck={false}
             onChange={(e) => {
               setTitle(e.target.value);
@@ -415,7 +474,7 @@ function NoteModal({ note, onSave, onDelete, onCopy, onClose }: ModalProps) {
               <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
             </svg>
           </button>
-          <button type="button" className="act note-close" aria-label="닫기" title="닫기 (Esc)" onClick={onClose}>
+          <button type="button" className="act note-close" aria-label="닫기" title="닫기 (Esc)" onClick={handleClose}>
             ×
           </button>
         </header>
@@ -427,21 +486,23 @@ function NoteModal({ note, onSave, onDelete, onCopy, onClose }: ModalProps) {
               entry={e}
               first={i === 0}
               last={i === entries.length - 1}
-              onChange={(patch) =>
-                commitEntries(entries.map((x) => (x.id === e.id ? { ...x, ...patch } : x)))
-              }
+              onFields={(f) => commitEntries(entries.map((x) => (x.id === e.id ? withFields(x, f) : x)))}
               onMove={(dir) => moveEntry(e.id, dir)}
-              onCopy={() => onCopy(e)}
+              onCopy={onCopy}
+              onFinish={() => draftRef.current?.focus()}
               onDelete={() => commitEntries(entries.filter((x) => x.id !== e.id))}
             />
           ))}
-          {entries.length === 0 && <p className="entry-empty">아래에 `키: 값` 형식으로 추가하세요</p>}
+          {entries.length === 0 && (
+            <p className="entry-empty">아래에 적어보세요. 콜론(:)으로 칸을 나눕니다</p>
+          )}
         </div>
 
         <input
+          ref={draftRef}
           className="entry-draft"
           value={draft}
-          placeholder="gitlab: glpat-xxxxx   (Enter 로 추가)"
+          placeholder="피그마:ID:PW   (콜론으로 칸 나누기 · Enter 로 추가)"
           spellCheck={false}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -465,23 +526,57 @@ function NoteModal({ note, onSave, onDelete, onCopy, onClose }: ModalProps) {
   );
 }
 
+/**
+ * 항목 한 줄 — 칸을 세로로 쌓는다.
+ * 첫 칸은 라벨 노릇이라 작게 그리고, 마지막 칸에서 Tab 을 누르면 칸이 하나 더 생긴다.
+ */
 function EntryRow({
   entry,
   first,
   last,
-  onChange,
+  onFields,
   onMove,
   onCopy,
+  onFinish,
   onDelete,
 }: {
   entry: NoteEntry;
   first: boolean;
   last: boolean;
-  onChange: (patch: Partial<Pick<NoteEntry, 'k' | 'v'>>) => void;
+  onFields: (fields: string[]) => void;
   onMove: (dir: -1 | 1) => void;
-  onCopy: () => void;
+  onCopy: (value: string, label?: string) => void;
+  onFinish: () => void;
   onDelete: () => void;
 }) {
+  const fields = rawFields(entry);
+  const label = fields.length > 1 ? fields[0].trim() : '';
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  /** 칸을 추가하고 그리로 커서를 옮긴다. 렌더 뒤에 잡아야 해서 한 틱 미룬다. */
+  function addField() {
+    onFields([...fields, '']);
+    setTimeout(() => {
+      const inputs = boxRef.current?.querySelectorAll('input');
+      inputs?.[inputs.length - 1]?.focus();
+    }, 0);
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLInputElement>, i: number) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      onFinish(); // 이 항목은 끝 — 다음 항목 입력칸으로
+    } else if (e.key === 'Tab' && !e.shiftKey && i === fields.length - 1 && fields[i].trim()) {
+      e.preventDefault();
+      addField();
+    } else if (e.key === 'Backspace' && !fields[i] && fields.length > 1) {
+      e.preventDefault();
+      onFields(fields.filter((_, j) => j !== i));
+      const inputs = boxRef.current?.querySelectorAll('input');
+      inputs?.[Math.max(0, i - 1)]?.focus();
+    }
+  }
+
   return (
     <div className="entry-row">
       <div className="entry-order">
@@ -493,45 +588,55 @@ function EntryRow({
         </button>
       </div>
 
-      <div className="entry-main">
-        <input
-          className="entry-key"
-          value={entry.k}
-          placeholder="키"
-          spellCheck={false}
-          onChange={(e) => onChange({ k: e.target.value })}
-        />
-        <input
-          className="entry-val"
-          value={entry.v}
-          placeholder="값"
-          spellCheck={false}
-          onChange={(e) => onChange({ v: e.target.value })}
-        />
+      <div className="entry-main" ref={boxRef}>
+        {fields.map((f, i) => (
+          <div key={i} className={`entry-field${i === 0 && fields.length > 1 ? ' is-label' : ''}`}>
+            <input
+              value={f}
+              placeholder={i === 0 && fields.length > 1 ? '라벨' : '내용'}
+              spellCheck={false}
+              onChange={(e) => onFields(fields.map((x, j) => (j === i ? e.target.value : x)))}
+              onKeyDown={(e) => onKeyDown(e, i)}
+            />
+
+            {isUrl(f.trim()) && (
+              <button
+                type="button"
+                className="act entry-open"
+                title="브라우저로 열기"
+                aria-label="열기"
+                onClick={() => void openUrl(f.trim()).catch(() => window.open(f.trim(), '_blank'))}
+              >
+                ↗
+              </button>
+            )}
+
+            {/* 라벨은 복사할 값이 아니다 */}
+            {!(i === 0 && fields.length > 1) && f.trim() && (
+              <button
+                type="button"
+                className="act entry-copy"
+                title="이 칸 복사"
+                aria-label="이 칸 복사"
+                onClick={() => onCopy(f.trim(), label)}
+              >
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="9" y="9" width="11" height="11" rx="2" />
+                  <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+                </svg>
+              </button>
+            )}
+          </div>
+        ))}
+
+        <button type="button" className="entry-add-field" onClick={addField}>
+          ＋ 칸 <span className="entry-add-hint">(마지막 칸에서 Tab)</span>
+        </button>
       </div>
 
       <span className="entry-at" title={new Date(entry.at).toLocaleString('ko-KR')}>
         {relativeTime(entry.at)}
       </span>
-
-      {isUrl(entry.v) && (
-        <button
-          type="button"
-          className="act entry-open"
-          title="브라우저로 열기"
-          aria-label="열기"
-          onClick={() => void openUrl(entry.v).catch(() => window.open(entry.v, '_blank'))}
-        >
-          ↗
-        </button>
-      )}
-
-      <button type="button" className="act entry-copy" title="값 복사" aria-label="값 복사" onClick={onCopy}>
-        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-          <rect x="9" y="9" width="11" height="11" rx="2" />
-          <path d="M5 15V5a2 2 0 0 1 2-2h10" />
-        </svg>
-      </button>
 
       <button type="button" className="act entry-del" aria-label="항목 삭제" onClick={onDelete}>
         ×

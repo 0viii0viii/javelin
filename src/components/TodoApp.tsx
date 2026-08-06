@@ -13,6 +13,7 @@ import { VIEWS, VIEW_LABEL } from '../lib/category';
 import { nextReminderAt } from '../lib/date';
 import { DaySection } from './DaySection';
 import { NotesView } from './NotesView';
+import { CalendarView } from './CalendarView';
 import { SettingsMenu } from './SettingsMenu';
 import { LoadingScreen } from './LoadingScreen';
 
@@ -31,7 +32,6 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     todayStr,
     refetch,
     loadMore,
-    ensureLoaded,
     add,
     updateContent,
     toggle,
@@ -40,7 +40,6 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     setReminder,
     setDue,
     setRepeat,
-    fetchMonthCounts,
   } = useJournal(user.id);
 
   const { update, status, install, dismiss } = useUpdater();
@@ -48,7 +47,6 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const { hotkey, setHotkey, status: hotkeyStatus, error: hotkeyError } = useHotkey();
   const { context, setContext, view, setView } = useWorkspace();
   const [focusId, setFocusId] = useState<string | null>(null);
-  const [pendingScroll, setPendingScroll] = useState<string | null>(null);
   const dayRefs = useRef(new Map<string, HTMLElement>());
   const sentinelRef = useRef<HTMLDivElement>(null);
   const didInit = useRef(false);
@@ -140,16 +138,6 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     if (el) el.scrollIntoView({ block: 'start' });
   }, [context, view, loading, todayStr]);
 
-  // 캘린더 점프: 데이터 로드 후 해당 섹션으로 스크롤
-  useEffect(() => {
-    if (!pendingScroll) return;
-    const el = dayRefs.current.get(pendingScroll);
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      setPendingScroll(null);
-    }
-  }, [pendingScroll, days]);
-
   // 공간별 필터: 날짜 섹션은 그대로 두고 항목만 현재 공간(업무/일상)으로 거른다.
   const visibleDays = useMemo(
     () => days.map((d) => ({ ...d, items: d.items.filter((t) => t.category === context) })),
@@ -198,13 +186,6 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     if (prevId) setFocusId(prevId);
   }
 
-  function handlePick(dateStr: string) {
-    // 미래 날짜는 항상 오늘로 (추가는 오늘만 하므로 미래는 비어 있음)
-    const target = dateStr > todayStr ? todayStr : dateStr;
-    ensureLoaded(target);
-    setPendingScroll(target);
-  }
-
   if (loading) return <LoadingScreen />;
 
   return (
@@ -244,12 +225,8 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
         <SettingsMenu
           context={context}
           setContext={setContext}
-          view={view}
           theme={theme}
           setTheme={setTheme}
-          todayStr={todayStr}
-          onPick={handlePick}
-          fetchMonthCounts={fetchMonthCounts}
           onLogout={onLogout}
           hotkey={hotkey}
           setHotkey={setHotkey}
@@ -262,6 +239,8 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
 
       {view === 'notes' ? (
         <NotesView userId={user.id} category={context} />
+      ) : view === 'calendar' ? (
+        <CalendarView userId={user.id} />
       ) : (
       <div className="journal">
         <div ref={sentinelRef} className="sentinel" />

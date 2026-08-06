@@ -27,14 +27,38 @@ export interface TodoView extends Todo {
 }
 
 /**
- * 노트 안의 항목 한 줄.
- * `키: 값` 으로 입력하면 첫 콜론 기준으로 갈라지고, 콜론이 없으면 k 가 빈 문자열(메모 줄).
+ * 노트 안의 항목 한 줄 — 칸(field) 여러 개로 이뤄진다.
+ * `피그마:ID:PW` 처럼 콜론을 몇 개든 쓸 수 있고, 콜론이 없으면 그냥 한 줄 메모다.
+ *
+ * `k`/`v` 는 칸이 둘뿐이던 시절의 형식. 새 저장에도 함께 채워 넣는다 —
+ * 웹(PWA)과 데스크톱이 서로 다른 버전으로 돌아가는 동안 옛 클라이언트가 내용을 못 읽는 걸 막으려고.
  */
 export interface NoteEntry {
   id: string;
+  f?: string[]; // 칸 목록 (없으면 k/v 에서 만든다)
   k: string;
   v: string;
   at: string; // 추가 시각 ISO
+}
+
+/**
+ * DB `events` 행 한 개 — 캘린더 일정.
+ * `yearly` 면 `date` 는 '원년'이다 (1998-03-12 → 매년 3월 12일, 몇 번째인지도 계산할 수 있다).
+ */
+export type EventKind = 'event' | 'birthday' | 'anniversary' | 'trip' | 'meeting' | 'deadline';
+
+export interface CalEvent {
+  id: string;
+  user_id: string;
+  title: string;
+  date: string; // YYYY-MM-DD
+  end_date: string | null;
+  time: string | null; // 'HH:MM' — 없으면 종일
+  yearly: boolean;
+  kind: EventKind;
+  note: string;
+  created_at: string;
+  updated_at: string;
 }
 
 /** DB `notes` 행 한 개 — 영구 기록(포스트잇). */

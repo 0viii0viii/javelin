@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useAlarms } from '../hooks/useAlarms';
-import { CONTEXT_LABEL, type Context, type View } from '../lib/category';
+import { CONTEXT_LABEL, type Context } from '../lib/category';
 import { THEME_LABEL, type Theme } from '../lib/theme';
-import { CalendarPanel } from './CalendarPanel';
 import { AlarmPanel } from './AlarmPanel';
 import { HotkeyPanel } from './HotkeyPanel';
 import { ZoomPanel } from './ZoomPanel';
@@ -12,17 +11,13 @@ import { useAutostart } from '../hooks/useAutostart';
 import { isTauri } from '../lib/platform';
 import { prettyAccelerator, type HotkeyStatus } from '../hooks/useHotkey';
 
-type Pane = 'menu' | 'calendar' | 'alarm' | 'hotkey' | 'zoom';
+type Pane = 'menu' | 'alarm' | 'hotkey' | 'zoom';
 
 interface Props {
   context: Context;
   setContext: (c: Context) => void;
-  view: View;
   theme: string;
   setTheme: (id: string) => void;
-  todayStr: string;
-  onPick: (dateStr: string) => void;
-  fetchMonthCounts: (year: number, month0: number, category: Context) => Promise<Record<string, number>>;
   onLogout: () => void;
   hotkey: string;
   setHotkey: (accel: string) => void;
@@ -49,12 +44,6 @@ const icons = {
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       <path d="m12 3 8.5 4.6L12 12.2 3.5 7.6 12 3Z" />
       <path d="m3.5 12.4 8.5 4.6 8.5-4.6M3.5 16.9 12 21.5l8.5-4.6" />
-    </svg>
-  ),
-  calendar: (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
-      <path d="M3.5 9.6h17M8 3v3.4M16 3v3.4" />
     </svg>
   ),
   alarm: (
@@ -102,12 +91,8 @@ const icons = {
 export function SettingsMenu({
   context,
   setContext,
-  view,
   theme,
   setTheme,
-  todayStr,
-  onPick,
-  fetchMonthCounts,
   onLogout,
   hotkey,
   setHotkey,
@@ -193,13 +178,6 @@ export function SettingsMenu({
                 <span className="menu-swap">⇄</span>
               </button>
 
-              {view === 'todos' && (
-                <button type="button" className="menu-row" onClick={() => setPane('calendar')}>
-                  <span className="menu-icon">{icons.calendar}</span>
-                  <span className="menu-label">달력</span>
-                  <span className="menu-arrow">{chevron}</span>
-                </button>
-              )}
 
               <button type="button" className="menu-row" onClick={() => setPane('alarm')}>
                 <span className={`menu-icon${alarms.length ? ' hot' : ''}`}>{icons.alarm}</span>
@@ -266,13 +244,11 @@ export function SettingsMenu({
                   ‹
                 </button>
                 <span className="pane-title">
-                  {pane === 'calendar'
-                    ? '달력'
-                    : pane === 'alarm'
-                      ? '알람'
-                      : pane === 'zoom'
-                        ? '글자 크기'
-                        : '빠른 추가 단축키'}
+                  {pane === 'alarm'
+                    ? '알람'
+                    : pane === 'zoom'
+                      ? '글자 크기'
+                      : '빠른 추가 단축키'}
                 </span>
               </div>
 
@@ -280,16 +256,6 @@ export function SettingsMenu({
                 <ZoomPanel zoom={zoom} setZoom={setZoom} step={zoomStep} reset={zoomReset} />
               ) : pane === 'hotkey' ? (
                 <HotkeyPanel hotkey={hotkey} setHotkey={setHotkey} status={hotkeyStatus} error={hotkeyError} />
-              ) : pane === 'calendar' ? (
-                <CalendarPanel
-                  todayStr={todayStr}
-                  tab={context}
-                  fetchMonthCounts={fetchMonthCounts}
-                  onPick={(d) => {
-                    onPick(d);
-                    close();
-                  }}
-                />
               ) : (
                 <AlarmPanel
                   alarms={alarms}

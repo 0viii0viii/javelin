@@ -487,7 +487,6 @@ body {
   color: var(--ink);
 }
 
-.cal-panel,
 .alarm-panel {
   padding: 0 4px 4px;
 }
@@ -838,26 +837,35 @@ body {
   gap: 2px;
 }
 
+/* 행 높이를 미리 고정한다 — 공휴일·일정이 비동기로 들어오면서
+   줄이 생기면 그 행만 커져 아래 칸 전체가 밀린다(첫 진입 때마다 보인다). */
+.cal .cal-grid:not(.cal-weekdays) {
+  grid-auto-rows: 74px;
+}
+
 .cal-weekdays {
   margin-bottom: 4px;
 }
 
 .cal-wd {
-  text-align: center;
+  text-align: left;
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--faint);
-  padding: 2px 0;
+  padding: 2px 0 2px 5px; /* 셀 안쪽 여백과 맞춰 날짜 숫자와 세로로 정렬 */
 }
 
+/* 날짜는 왼쪽 위, 그 아래에 일정 제목이 한 줄씩 (일반 달력처럼) */
 .cal-cell {
   position: relative;
-  aspect-ratio: 1;
+  min-height: 74px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 1px;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 2px;
+  padding: 4px 3px;
+  overflow: hidden;
   background: none;
   border: none;
   border-radius: 5px;
@@ -871,35 +879,545 @@ body {
   background: var(--panel-2);
 }
 
+/* 주말 — 일요일 빨강, 토요일 파랑 (달력 관례) */
+.cal-wd.sun,
+.cal-cell.sun .cal-day {
+  color: var(--red);
+}
+
+.cal-wd.sat,
+.cal-cell.sat .cal-day {
+  color: var(--work);
+}
+
 .cal-cell.outside .cal-day {
   color: var(--faint);
   opacity: 0.5;
 }
 
-.cal-cell.today {
-  background: var(--accent);
+/* 지난달·다음달 칸은 주말이어도 흐리게 (위 주말 규칙보다 뒤에 와야 이긴다) */
+.cal-cell.outside.sun .cal-day,
+.cal-cell.outside.sat .cal-day {
+  opacity: 0.45;
 }
 
-.cal-cell.today .cal-day {
+.cal-cell.outside.sun .cal-day {
+  color: var(--red);
+}
+
+.cal-cell.outside.sat .cal-day {
+  color: var(--work);
+}
+
+/* 칸이 커지면서 배경을 통째로 칠하면 너무 요란하다 — 날짜 숫자만 알약으로.
+   주말·지난달 규칙보다 무조건 이겨야 해서 선택자를 한 단계 더 붙였다. */
+.cal-cell.today.today .cal-day {
+  background: var(--accent);
   color: var(--accent-ink);
+  opacity: 1;
   font-weight: 500;
 }
 
 .cal-day {
-  font-size: 12px;
+  align-self: flex-start;
+  min-width: 17px;
+  padding: 2px 4px;
+  border-radius: 4px;
+  font-size: 11.5px;
   line-height: 1;
+  text-align: center;
 }
 
-.cal-count {
-  font-family: var(--font-mono);
-  font-size: 8.5px;
-  line-height: 1;
+/* 일정 종류 — 색이 아이콘보다 먼저 눈에 들어온다 */
+.k-icon {
+  flex-shrink: 0;
+}
+
+.k-event {
+  color: var(--soft);
+}
+
+.k-birthday {
+  color: var(--red);
+}
+
+.k-anniversary {
   color: var(--accent);
 }
 
-.cal-cell.today .cal-count {
+.k-trip {
+  color: var(--link);
+}
+
+.k-meeting {
+  color: var(--work);
+}
+
+.k-deadline {
+  color: var(--amber);
+}
+
+/* 일정 있는 날 — 날짜 아래에 종류 아이콘을 최대 3개 */
+/* 칸 안의 일정 줄 */
+.cal-cell-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* 배경을 깔면 칸 hover·선택 배경과 색이 겹친다 — 아이콘 색만으로 종류를 구분한다 */
+.cal-chip {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 0 2px;
+  font-family: var(--font-ui);
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+
+/* 글자는 항상 읽히는 색으로 — 종류 색은 아이콘이 맡는다 (9.5px 컬러 텍스트는 안 읽힌다) */
+.cal-chip-t {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+/* 공휴일은 내 일정이 아니므로 아이콘 없이, 색으로만 구분한다 */
+.cal-holiday .cal-chip-t {
+  color: var(--red);
+}
+
+/* 쉬는 날이 아닌 기념일(제헌절)은 빨갛게 칠하지 않는다 */
+.cal-holiday.off-duty .cal-chip-t {
+  color: var(--faint);
+}
+
+.cal-cell.outside .cal-chip {
+  opacity: 0.45;
+}
+
+.cal-chip-more {
+  padding-left: 3px;
+  font-family: var(--font-mono);
+  font-size: 8.5px;
+  color: var(--faint);
+}
+
+.cal-cell.picked {
+  background: var(--panel-2);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+/* ── 캘린더 탭 ── */
+.cal {
+  padding: 18px 0 80px;
+}
+
+.cal .cal-head {
+  gap: 4px;
+  justify-content: flex-start;
+}
+
+.cal .cal-title {
+  flex: 1;
+  text-align: center;
+}
+
+.cal-today {
+  flex-shrink: 0;
+  background: none;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  color: var(--soft);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+
+.cal-today:hover {
+  color: var(--accent);
+  border-color: var(--accent-line);
+}
+
+/* 다가오는 일정 */
+.cal-soon {
+  margin-bottom: 16px;
+}
+
+.cal-soon-label {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--faint);
+  margin: 0 0 6px;
+}
+
+.cal-soon-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cal-soon-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 7px;
+  background: none;
+  border: none;
+  border-radius: 5px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+}
+
+.cal-soon-item:hover {
+  background: var(--panel-2);
+}
+
+.cal-soon-dday {
+  flex-shrink: 0;
+  width: 38px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--soft);
+}
+
+.cal-soon-item.now .cal-soon-dday {
+  color: var(--accent);
+}
+
+.cal-soon-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-soon-nth {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--faint);
+}
+
+/* 고른 날짜의 일정 */
+.cal-day-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 18px 0 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-soft);
+}
+
+.cal-day-date {
+  flex: 1;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cal-add {
+  flex-shrink: 0;
+  background: none;
+  border: 1px dashed var(--line-2);
+  border-radius: 5px;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+
+.cal-add:hover {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-bg);
+}
+
+.cal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.cal-item-btn {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  padding: 7px;
+  background: none;
+  border: none;
+  border-radius: 5px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+}
+
+.cal-item-btn:hover {
+  background: var(--panel-2);
+}
+
+.cal-item-time {
+  flex-shrink: 0;
+  width: 42px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--soft);
+}
+
+.cal-item-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge.cal-badge {
+  color: var(--soft);
+  border-color: var(--line-2);
+  background: none;
+  align-self: center;
+}
+
+.badge.cal-badge.nth {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-bg);
+}
+
+.badge.cal-badge.holiday {
+  color: var(--red);
+  border-color: var(--red-line);
+  background: var(--red-bg);
+  margin-top: 0;
+}
+
+.cal-item-note {
+  flex: 1;
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-empty {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--faint);
+  padding: 10px 7px;
+  margin: 0;
+}
+
+/* 일정 추가·편집 폼 */
+.cal-form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 11px;
+  margin: 4px 0;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+}
+
+.cal-f-title,
+.cal-f-note {
+  border: none;
+  border-bottom: 1px solid var(--line-soft);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  padding: 3px 0;
+}
+
+.cal-f-note {
+  font-size: 11.5px;
+  color: var(--soft);
+}
+
+.cal-f-title:focus,
+.cal-f-note:focus {
+  outline: none;
+  border-bottom-color: var(--accent);
+}
+
+.cal-f-title::placeholder,
+.cal-f-note::placeholder {
+  color: var(--faint);
+}
+
+/* 종류 고르기 */
+.cal-f-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cal-f-kind {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 6px;
+  background: none;
+  border: 1px solid var(--line-2);
+  border-radius: 20px;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+  transition: border-color 0.12s ease, color 0.12s ease, background 0.12s ease;
+}
+
+/* 안 고른 칩은 아이콘도 흐리게 — 고른 것 하나만 색이 살아 있게 */
+.cal-f-kind:not(.on) .k-icon {
+  color: var(--faint);
+}
+
+.cal-f-kind:hover {
+  color: var(--soft);
+  border-color: var(--line-3);
+}
+
+.cal-f-kind.on {
+  color: var(--ink);
+  border-color: var(--line-3);
+  background: var(--panel-2);
+}
+
+.cal-f-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.cal-f-date,
+.cal-f-time {
+  background: var(--field-2);
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 3px 6px;
+}
+
+.cal-f-date:focus,
+.cal-f-time:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.cal-f-clear {
+  background: none;
+  border: none;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.cal-f-clear:hover {
+  color: var(--ink);
+}
+
+.cal-f-check {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--soft);
+  cursor: pointer;
+}
+
+.cal-f-check input[type='checkbox'] {
+  width: 13px;
+  height: 13px;
+  margin: 0;
+}
+
+.cal-f-hint {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--faint);
+}
+
+.cal-f-hint b {
+  color: var(--accent);
+  font-weight: 400;
+}
+
+.cal-f-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.cal-f-save,
+.cal-f-cancel,
+.cal-f-del {
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 4px 11px;
+  cursor: pointer;
+}
+
+.cal-f-save {
+  background: var(--accent);
+  border: 1px solid var(--accent);
   color: var(--accent-ink);
-  opacity: 0.7;
+}
+
+.cal-f-save:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cal-f-cancel {
+  background: none;
+  border: 1px solid var(--line-2);
+  color: var(--soft);
+}
+
+.cal-f-cancel:hover {
+  color: var(--ink);
+}
+
+.cal-f-del {
+  margin-left: auto;
+  background: none;
+  border: 1px solid var(--red-line);
+  color: var(--red);
+}
+
+.cal-f-del:hover {
+  background: var(--red-bg);
 }
 
 /* ===================== 저널 (날짜 섹션들) ===================== */
@@ -1084,13 +1602,74 @@ body {
   color: var(--faint);
 }
 
+/* 하위 할 일 체크리스트 — 본문에 적는 줄은 전부 여기로 들어간다 */
+.item-body ul[data-type='taskList'] {
+  list-style: none;
+  margin: 0.4em 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.item-body ul[data-type='taskList'] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+}
+
+.item-body ul[data-type='taskList'] li > label {
+  display: flex;
+  flex-shrink: 0;
+  /* 체크박스만 잡도록 — 라벨이 줄 전체로 늘어나면 글자 클릭이 토글로 먹힌다 */
+  align-items: flex-start;
+}
+
+.item-body ul[data-type='taskList'] li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.item-body ul[data-type='taskList'] input[type='checkbox'] {
+  width: 13px;
+  height: 13px;
+  margin-top: 3px;
+  border-radius: 3px;
+}
+
+.item-body ul[data-type='taskList'] input[type='checkbox']::after {
+  left: 3px;
+  top: 3.5px;
+  width: 5px;
+  height: 2.5px;
+}
+
+/* 하위 항목 안의 또 하위 항목 (⇥ 로 들여쓰기) */
+.item-body ul[data-type='taskList'] ul[data-type='taskList'] {
+  margin: 2px 0 0;
+}
+
+.item-body ul[data-type='taskList'] li[data-checked='true'] > div {
+  color: var(--faint);
+  text-decoration: line-through;
+  text-decoration-color: var(--line-3);
+}
+
+/* 정적 렌더(완료·지난 날짜)에서는 눌러도 저장되지 않으므로 손대지 못하게 한다 */
+.item-body.static ul[data-type='taskList'] input[type='checkbox'] {
+  pointer-events: none;
+  cursor: default;
+}
+
 .editor .ProseMirror {
   outline: none;
   min-height: 1.55em;
   caret-color: var(--accent);
 }
 
-.editor .ProseMirror p.is-editor-empty:first-child::before {
+/* 안내 문구 — 제목 줄과 빈 하위 항목 양쪽에 (커서가 놓인 곳에만 뜬다) */
+.editor .ProseMirror p.is-editor-empty:first-child::before,
+.editor .ProseMirror p.is-empty::before {
   content: attr(data-placeholder);
   float: left;
   height: 0;
@@ -1204,6 +1783,19 @@ body {
   color: var(--soft);
   border-color: var(--line-2);
   background: none;
+}
+
+/* 하위 항목 진행도 */
+.badge.sub {
+  color: var(--soft);
+  border-color: var(--line-2);
+  background: none;
+}
+
+.badge.sub.all {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-bg);
 }
 
 .badge.due.urgent {
@@ -1774,14 +2366,19 @@ body {
   min-width: 0;
 }
 
-.postit-line b {
-  flex-shrink: 0;
-  max-width: 42%;
-  font-weight: 400;
-  color: var(--soft);
+/* 라벨은 값 '위' 줄에 따로 — 가로로 나눠 쓰면 값에 남는 폭이 12자밖에 안 된다 */
+.postit-label {
+  margin-top: 2px;
+  font-size: 9.5px;
+  letter-spacing: 0.04em;
+  color: var(--faint);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.postit-label:first-child {
+  margin-top: 0;
 }
 
 .postit-val {
@@ -1916,7 +2513,7 @@ body {
 
 .entry-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 7px;
   padding: 7px 0;
   border-bottom: 1px solid var(--line-soft);
@@ -1944,26 +2541,23 @@ body {
   cursor: default;
 }
 
+/* 칸을 세로로 쌓는다 — 가로로 나누면 값이 곧바로 잘린다 */
 .entry-main {
   flex: 1;
   min-width: 0;
   display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.entry-field {
+  display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 6px;
+  min-width: 0;
 }
 
-.entry-key {
-  width: 108px;
-  flex-shrink: 0;
-  border: none;
-  background: transparent;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--soft);
-  padding: 2px 0;
-}
-
-.entry-val {
+.entry-field input {
   flex: 1;
   min-width: 0;
   border: none;
@@ -1975,16 +2569,53 @@ body {
   text-overflow: ellipsis;
 }
 
-.entry-key::placeholder,
-.entry-val::placeholder,
+/* 첫 칸(라벨)은 눈에 덜 띄게 */
+.entry-field.is-label input {
+  font-size: 10.5px;
+  color: var(--soft);
+}
+
+.entry-field input::placeholder,
 .entry-draft::placeholder,
 .tag-input::placeholder {
   color: var(--faint);
 }
 
-.entry-key:focus,
-.entry-val:focus {
+.entry-field input:focus {
   outline: none;
+}
+
+.entry-add-field {
+  align-self: flex-start;
+  margin-top: 1px;
+  padding: 1px 0;
+  background: none;
+  border: none;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.entry-row:hover .entry-add-field,
+.entry-main:focus-within .entry-add-field {
+  opacity: 0.7;
+}
+
+.entry-add-field:hover {
+  opacity: 1;
+  color: var(--accent);
+}
+
+/* 힌트는 그 줄에 커서가 있을 때만 */
+.entry-add-hint {
+  display: none;
+}
+
+.entry-main:focus-within .entry-add-hint {
+  display: inline;
 }
 
 .entry-at {
@@ -1993,11 +2624,6 @@ body {
   font-size: 10px;
   color: var(--faint);
   white-space: nowrap;
-}
-
-.entry-copy.copied {
-  opacity: 1;
-  color: var(--accent);
 }
 
 .entry-open {
@@ -2669,6 +3295,44 @@ body {
     padding: 16px 0 60px;
   }
 
+  /* 캘린더 */
+  .cal {
+    padding: 16px 0 60px;
+  }
+
+  /* 칸이 좁으니 글자만 줄인다. 줄 수를 CSS 로 숨기면 ＋N 개수와 어긋나 '다 보인다'고 착각하게 된다 */
+  .cal .cal-grid:not(.cal-weekdays) {
+    grid-auto-rows: 62px;
+  }
+
+  .cal-cell {
+    min-height: 62px;
+    padding: 3px 2px;
+  }
+
+  .cal-day {
+    font-size: 10.5px;
+    padding: 2px 3px;
+    min-width: 15px;
+  }
+
+  .cal-chip {
+    font-size: 8.5px;
+    gap: 2px;
+    padding: 0 1px;
+  }
+
+  .cal-f-title,
+  .cal-f-note,
+  .cal-f-date,
+  .cal-f-time {
+    font-size: 16px; /* iOS 는 16px 미만이면 포커스 시 화면을 확대한다 */
+  }
+
+  .cal-item-note {
+    display: none; /* 좁은 화면에선 제목이 밀린다 — 열어서 본다 */
+  }
+
   .note-grid {
     grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
     gap: 9px;
@@ -2679,8 +3343,7 @@ body {
     padding: 10px 12px;
   }
 
-  .entry-key,
-  .entry-val,
+  .entry-field input,
   .entry-draft,
   .note-title,
   .tag-input,
@@ -2697,8 +3360,23 @@ body {
     flex: 1 1 100%;
   }
 
-  .entry-key {
-    width: 96px;
+  /* 좁은 화면에선 칸 추가 버튼을 늘 보이게 (hover 가 없다) */
+  .entry-add-field {
+    opacity: 0.7;
+    padding: 6px 0;
+  }
+
+  /* 노트 항목 버튼도 손가락으로 누를 만하게 — 할 일 쪽과 같은 기준 */
+  .entry-main .act,
+  .entry-del {
+    padding: 8px 7px;
+    opacity: 0.65;
+  }
+
+  .entry-up,
+  .entry-down {
+    padding: 6px 8px;
+    font-size: 11px;
   }
 
   /* 팝오버·모달이 화면 밖으로 나가지 않게 */

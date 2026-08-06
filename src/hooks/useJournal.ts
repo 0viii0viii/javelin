@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { addDays, dateToStr, dayStartISO, localTodayStr, nextOccurrence } from '../lib/date';
+import { resetChecklist } from '../lib/html';
 import type { Category, RepeatRule, Todo, TodoView } from '../lib/types';
 
 export interface DaySection {
@@ -109,11 +110,6 @@ export function useJournal(userId: string | undefined) {
     setFromDate((prev) => addDays(prev, -LOAD_STEP_DAYS));
   }, []);
 
-  // 캘린더 점프: 해당 날짜가 로드 범위보다 과거면 범위를 확장한다.
-  const ensureLoaded = useCallback((dateStr: string) => {
-    setFromDate((prev) => (dateStr < prev ? dateStr : prev));
-  }, []);
-
   // ---- 변경 작업 ----
   /**
    * 새 항목 추가. afterId 를 주면 그 항목 '바로 아래'에 끼워 넣는다(뒤 항목들의 sort_order 를 한 칸씩 민다).
@@ -189,13 +185,15 @@ export function useJournal(userId: string | undefined) {
       // 반복 항목을 '완료'하면 다음 회차를 만들어 둔다 (해제할 때는 만들지 않는다).
       if (!todo.done && todo.repeat) {
         const next = nextOccurrence(todo.target_date, todo.repeat, todayStr);
+        // 오늘 체크해둔 하위 항목까지 그대로 넘어가면 내일 루틴이 이미 다 끝난 꼴이 된다
+        const nextContent = resetChecklist(todo.content);
         // 완료 → 해제 → 완료를 반복해도 회차가 겹쳐 쌓이지 않게 먼저 확인한다
         const { data: dup } = await supabase
           .from('todos')
           .select('id')
           .eq('done', false)
           .eq('target_date', next)
-          .eq('content', todo.content)
+          .eq('content', nextContent)
           .eq('category', todo.category)
           .limit(1);
         if (dup?.length) {
@@ -203,7 +201,7 @@ export function useJournal(userId: string | undefined) {
           return;
         }
         const { error: repeatError } = await supabase.from('todos').insert({
-          content: todo.content,
+          content: nextContent,
           target_date: next,
           sort_order: todo.sort_order,
           category: todo.category,
@@ -281,39 +279,6 @@ export function useJournal(userId: string | undefined) {
     [incomplete],
   );
 
-  // 캘린더용: 해당 월의 날짜별 개수 (완료 수 + 이번 달 오늘 칸엔 미완료 수).
-  const fetchMonthCounts = useCallback(
-    async (year: number, month0: number, category: Category): Promise<Record<string, number>> => {
-      if (!userId) return {};
-      const startStr = dateToStr(new Date(year, month0, 1));
-      const endStr = dateToStr(new Date(year, month0 + 1, 1));
-      const { data, error } = await supabase
-        .from('todos')
-        .select('completed_at')
-        .eq('done', true)
-        .eq('category', category)
-        .gte('completed_at', dayStartISO(startStr))
-        .lt('completed_at', dayStartISO(endStr));
-      if (error) {
-        setError(error.message);
-        return {};
-      }
-      const counts: Record<string, number> = {};
-      for (const r of data as { completed_at: string }[]) {
-        const d = completedLocalDate(r.completed_at);
-        counts[d] = (counts[d] ?? 0) + 1;
-      }
-      if (startStr <= todayStr && todayStr < endStr) {
-        const todayIncomplete = incomplete.filter(
-          (t) => t.category === category && t.target_date <= todayStr,
-        ).length;
-        counts[todayStr] = (counts[todayStr] ?? 0) + todayIncomplete;
-      }
-      return counts;
-    },
-    [userId, todayStr, incomplete],
-  );
-
   return {
     days,
     loading,
@@ -321,7 +286,6 @@ export function useJournal(userId: string | undefined) {
     todayStr,
     refetch: load,
     loadMore,
-    ensureLoaded,
     add,
     updateContent,
     toggle,
@@ -331,6 +295,5 @@ export function useJournal(userId: string | undefined) {
     setReminder,
     setDue,
     setRepeat,
-    fetchMonthCounts,
   };
 }
