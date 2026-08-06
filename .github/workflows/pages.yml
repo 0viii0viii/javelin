@@ -12,10 +12,12 @@ permissions:
   pages: write
   id-token: write
 
-# 배포는 한 번에 하나만. 진행 중이면 최신 것으로 대체한다.
+# 배포는 한 번에 하나만. 진행 중인 건 끝까지 두고 기다린다.
+# cancel-in-progress: true 로 두면 중간에 끊긴 배포가 그 커밋 SHA 로 '취소됨' 상태로 남아,
+# 같은 커밋을 다시 배포하려 하면 곧바로 "Deployment cancelled" 로 실패한다 (v0.8.0 에서 겪음).
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
