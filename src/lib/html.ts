@@ -163,6 +163,40 @@ export function toPlainText(html: string): string {
   return lines.join('\n');
 }
 
+/**
+ * 붙여넣은 HTML 청소.
+ * 워드·구글독스·브라우저에서 복사하면 빈 문단과 `<br>` 만 든 줄이 잔뜩 딸려 와서,
+ * 그대로 넣으면 본문 위아래로 빈 줄이 수북이 쌓인다. 눈에 보이는 것만 남긴다.
+ */
+export function cleanPastedHTML(html: string): string {
+  if (!html) return '';
+  const root = parse(html);
+
+  // 워드·독스는 내용을 <b style="font-weight:normal"> 같은 껍데기로 한 번 감싸 보낸다
+  let scope: Element = root;
+  while (scope.children.length === 1) {
+    const only: Element = scope.children[0];
+    if (!/^(B|SPAN|DIV|SECTION|ARTICLE)$/.test(only.tagName)) break;
+    if (only.children.length === 0) break;
+    scope = only;
+  }
+
+  // 눈에 보이는 게 없는 블록은 통째로 버린다 (안에 이미지·체크박스가 있으면 남긴다)
+  scope.querySelectorAll('p, div, li, h1, h2, h3, h4, h5, h6').forEach((el) => {
+    if (el.querySelector('img, input, ul, ol, p, div')) return;
+    if (!(el.textContent || '').replace(/ /g, ' ').trim()) el.remove();
+  });
+
+  // 블록 사이에 홀로 남은 <br> — 줄바꿈이 아니라 여백용으로 딸려온 것
+  scope.querySelectorAll('br').forEach((br) => {
+    const parentTag = br.parentElement?.tagName ?? '';
+    if (!/^(P|DIV|LI|H[1-6]|SPAN)$/.test(parentTag)) br.remove();
+  });
+
+  // 앞뒤로 남은 빈 줄 정리까지 한 번에
+  return trimTrailingEmpty(scope.innerHTML).replace(/^(?:<p>(?:\s|&nbsp;|<br\s*\/?>)*<\/p>)+/i, '');
+}
+
 /** 한 줄로 요약 — 트레이 메뉴·알람 창처럼 좁은 곳에 쓴다. */
 export function toSummary(html: string, max: number): string {
   const text = toPlainText(html)

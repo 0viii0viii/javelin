@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { register, unregister, isRegistered } from '@tauri-apps/plugin-global-shortcut';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { isTauri } from '../lib/platform';
+import { isMac } from '../lib/keys';
 
 export const HOTKEY_KEY = 'todo.hotkey';
 
@@ -146,7 +147,6 @@ export function toAccelerator(e: KeyboardEvent | React.KeyboardEvent): string | 
 
 /** 보기 좋은 표기 (⌃⌥Space 처럼). */
 export function prettyAccelerator(accel: string): string {
-  const isMac = navigator.platform.toLowerCase().includes('mac');
   if (!isMac) return accel.replace(/\+/g, ' + ').replace('Command', 'Win');
   return accel
     .split('+')

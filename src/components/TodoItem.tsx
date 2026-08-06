@@ -16,11 +16,13 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import {
   EMPTY_TASK_LIST,
+  cleanPastedHTML,
   subtaskProgress,
   toChecklist,
   toPlainText,
   trimTrailingEmpty,
 } from '../lib/html';
+import { ALT_ENTER, SHIFT_ENTER } from '../lib/keys';
 import { ScheduleButton } from './ScheduleButton';
 import { ddayLabel, isDueUrgent, reminderLabel } from '../lib/date';
 import type { RepeatRule, TodoView } from '../lib/types';
@@ -275,9 +277,9 @@ function EditableBody({
         placeholder: ({ editor, pos }) => {
           const $pos = editor.state.doc.resolve(pos);
           for (let d = $pos.depth; d > 0; d -= 1) {
-            if ($pos.node(d).type.name === 'taskItem') return '하위 할 일  (⌥↵ 줄바꿈)';
+            if ($pos.node(d).type.name === 'taskItem') return `하위 할 일  (${ALT_ENTER} 줄바꿈)`;
           }
-          return '할 일을 적어보세요…  (⇧↵ 하위 항목)';
+          return `할 일을 적어보세요…  (${SHIFT_ENTER} 하위 항목)`;
         },
       }),
     ],
@@ -289,6 +291,8 @@ function EditableBody({
         autocorrect: 'off',
         autocapitalize: 'off',
       },
+      // 붙여넣기로 빈 줄이 딸려 오는 걸 막는다 (워드·독스·브라우저가 흔히 그런다)
+      transformPastedHTML: cleanPastedHTML,
       // 키보드 흐름
       //   제목에서  Enter = 다음 할 일 · Shift+Enter = 하위 항목 추가
       //   하위에서  Enter = 다음 하위 항목 · 빈 하위에서 Enter = 목록을 빠져나가 다음 할 일

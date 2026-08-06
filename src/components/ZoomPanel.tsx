@@ -1,4 +1,5 @@
 import { ZOOM_STEPS } from '../hooks/useZoom';
+import { KEY } from '../lib/keys';
 
 interface Props {
   zoom: number;
@@ -49,10 +50,12 @@ export function ZoomPanel({ zoom, setZoom, step, reset }: Props) {
       />
 
       <button type="button" className="zoom-reset" onClick={reset}>
-        기본 크기로 (⌘0)
+        기본 크기로 ({KEY.mod}0)
       </button>
 
-      <p className="zoom-note">⌘+ / ⌘− 로도 조절할 수 있어요.</p>
+      <p className="zoom-note">
+        {KEY.mod}+ / {KEY.mod}− 로도 조절할 수 있어요.
+      </p>
     </div>
   );
 }
