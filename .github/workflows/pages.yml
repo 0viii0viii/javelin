@@ -53,7 +53,3 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
-        with:
-          # 기본 10분. Pages 큐가 밀리면 그 안에 못 끝내고 액션이 배포를 '취소'해 버려서
-          # 실패로 남는다(v0.8.0 에서 네 번 연속). 큐가 느린 것뿐이니 넉넉히 기다린다.
-          timeout: 1800000
