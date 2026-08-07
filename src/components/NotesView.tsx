@@ -12,6 +12,7 @@ import { useNotes } from '../hooks/useNotes';
 import { useWindowFocus } from '../hooks/useWindowFocus';
 import { relativeTime } from '../lib/date';
 import { CONTEXT_LABEL } from '../lib/category';
+import { KEY } from '../lib/keys';
 import {
   entriesFromText,
   entryText,
@@ -173,6 +174,20 @@ interface Toast {
 /** 머리말에 바로 내놓는 태그 수. 나머지는 접어둔다. */
 const TAG_LIMIT = 8;
 
+/**
+ * 목록에서 쓰는 손놀림.
+ * 만들어만 두고 아무 데도 안 적어놨더니, 단일 글자키라 우연히 눌러 발견될 일도 없었다.
+ */
+const NOTE_KEYS: [string, string][] = [
+  ['↑ ↓ ← →', '카드 옮겨 다니기'],
+  [KEY.enter, '펼치기'],
+  ['c', '새 노트'],
+  ['f', '고정 / 해제'],
+  ['/', '검색으로'],
+  [`${KEY.mod}C`, '대표값 복사'],
+  [`${KEY.mod}${KEY.shift}C`, '노트 전체 복사'],
+];
+
 export function NotesView({
   userId,
   category,
@@ -208,6 +223,7 @@ export function NotesView({
   const [trashOpen, setTrashOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false); // 태그를 다 펼쳤는지
   const [tagPanel, setTagPanel] = useState(false);
+  const [keysOpen, setKeysOpen] = useState(false);
   const [cursor, setCursor] = useState(0); // 키보드로 고른 카드
   const [toasts, setToasts] = useState<Toast[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -386,6 +402,16 @@ export function NotesView({
           {CONTEXT_LABEL[category]} 메모
         </p>
 
+        <button
+          type="button"
+          className={`keys-open${keysOpen ? ' on' : ''}`}
+          aria-expanded={keysOpen}
+          title="단축키"
+          onClick={() => setKeysOpen((v) => !v)}
+        >
+          단축키
+        </button>
+
         {/* 지운 게 있을 때만 나온다 — 휴지통은 지우고 나서야 찾게 되는 곳이다 */}
         {trash.length > 0 && (
           <button type="button" className="trash-open" onClick={() => setTrashOpen(true)}>
@@ -396,6 +422,16 @@ export function NotesView({
           </button>
         )}
       </div>
+
+      {keysOpen && (
+        <div className="keys-panel">
+          {NOTE_KEYS.map(([k, what]) => (
+            <span key={k} className="keys-item">
+              <kbd>{k}</kbd> {what}
+            </span>
+          ))}
+        </div>
+      )}
 
       <input
         ref={searchRef}
