@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { useNotes } from '../hooks/useNotes';
+import { useWindowFocus } from '../hooks/useWindowFocus';
 import { relativeTime } from '../lib/date';
 import { CONTEXT_LABEL } from '../lib/category';
 import {
@@ -90,10 +91,8 @@ interface Toast {
 }
 
 export function NotesView({ userId, category }: { userId: string; category: Category }) {
-  const { notes, loading, error, add, update, touch, togglePin, remove, restore, purge } = useNotes(
-    userId,
-    category,
-  );
+  const { notes, loading, error, add, update, touch, togglePin, remove, restore, purge, refetch } =
+    useNotes(userId, category);
   const [query, setQuery] = useState('');
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -107,6 +106,10 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
     setToasts((prev) => [...prev, { id, text, undo }]);
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), undo ? 6000 : 1800);
   }, []);
+
+  // 다른 기기에서 적은 메모를 창으로 돌아올 때 받아온다.
+  // 노트를 펼쳐놓은 동안은 끈다 — 적는 중에 내용이 갈아끼워지면 커서와 입력이 튄다.
+  useWindowFocus(() => void refetch(), !openId);
 
   // 공간(업무/일상)을 옮기면 검색·태그 필터는 초기화
   useEffect(() => {
