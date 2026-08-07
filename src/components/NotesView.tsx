@@ -218,6 +218,20 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
     setCursor(0);
   }, [category]);
 
+  /**
+   * 이미 쓰고 있는 라벨 — 자주 쓴 것부터.
+   * `ID`·`PW`·`사번` 같은 걸 매번 다시 치게 두면 표기도 제각각이 된다(ID/아이디/id).
+   */
+  const knownLabels = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const n of notes)
+      for (const e of n.entries) {
+        const l = labelOf(e);
+        if (l) count.set(l, (count.get(l) ?? 0) + 1);
+      }
+    return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([l]) => l);
+  }, [notes]);
+
   const allTags = useMemo(() => {
     const s = new Set<string>();
     for (const n of notes) for (const t of n.tags) s.add(t);
@@ -303,6 +317,13 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
 
   return (
     <div className="notes">
+      {/* 라벨 칸에서 꺼내 쓰는 목록 — 모달이 이 안에 그려지니 여기 한 번만 둔다 */}
+      <datalist id="note-labels">
+        {knownLabels.map((l) => (
+          <option key={l} value={l} />
+        ))}
+      </datalist>
+
       <div className="notes-top">
         <p className={`notes-space ctx-${category}`}>
           <span className="ctx-dot" />
@@ -905,6 +926,9 @@ function EntryRow({
                 value={f}
                 placeholder={isLabel ? '라벨' : '내용'}
                 spellCheck={false}
+                // 라벨은 앞서 쓰던 것에서 고를 수 있게 (ID/아이디/id 로 갈리는 걸 막는다)
+                list={isLabel ? 'note-labels' : undefined}
+                autoComplete={isLabel ? 'off' : undefined}
                 onChange={(e) => set(e.target.value)}
                 onKeyDown={(e) => onKeyDown(e, i)}
               />
