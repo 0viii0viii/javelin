@@ -2416,6 +2416,11 @@ body {
   text-overflow: ellipsis;
 }
 
+.postit-val.masked {
+  color: var(--faint);
+  letter-spacing: 0.06em;
+}
+
 .postit-open {
   flex-shrink: 0;
   background: none;
@@ -2711,6 +2716,29 @@ body {
 
 .entry-field textarea::placeholder {
   color: var(--faint);
+}
+
+/* 카드에서 가리기 */
+.entry-secret {
+  flex-shrink: 0;
+  display: grid;
+  place-content: center;
+  opacity: 0;
+}
+
+.entry-row:hover .entry-secret,
+.entry-row:focus-within .entry-secret {
+  opacity: 0.45;
+}
+
+.entry-secret:hover {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.entry-secret.on {
+  opacity: 0.9;
+  color: var(--accent);
 }
 
 /* 한 줄 ↔ 여러 줄 */

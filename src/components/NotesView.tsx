@@ -18,6 +18,8 @@ import {
   fieldsOf,
   flatten,
   isMultiline,
+  isSecret,
+  MASK,
   labelOf,
   linkOf,
   LINK_TITLE,
@@ -42,6 +44,7 @@ interface PreviewRow {
   text: string; // 카드에 보이는 글 (여러 줄은 한 줄로 눌러서)
   raw: string; // 복사할 원래 값
   label: boolean;
+  secret: boolean; // 가린 값 — 툴팁으로도 흘리면 안 된다
 }
 
 /** 카드에 보여줄 줄 목록 — 라벨을 값 위에 따로 놓아 값이 카드 폭을 다 쓰게 한다. */
@@ -56,10 +59,18 @@ function previewRows(entries: NoteEntry[], max: number): { rows: PreviewRow[]; r
       cut += values.length;
       continue;
     }
-    if (label) rows.push({ key: `${e.id}:label`, text: label, raw: label, label: true });
+    if (label)
+      rows.push({ key: `${e.id}:label`, text: label, raw: label, label: true, secret: false });
     // 카드는 한 줄짜리 자리라 줄바꿈은 눌러 보여주고, 복사는 원래 모양 그대로 한다
+    const hide = isSecret(e);
     values.forEach((v, i) =>
-      rows.push({ key: `${e.id}:${i}`, text: flatten(v), raw: v, label: false }),
+      rows.push({
+        key: `${e.id}:${i}`,
+        text: hide ? MASK : flatten(v),
+        raw: v,
+        label: false,
+        secret: hide,
+      }),
     );
   }
   return { rows, rest: cut };
@@ -384,7 +395,10 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
                       </span>
                     ) : (
                       <div key={r.key} className="postit-line">
-                        <span className="postit-val" title={r.text}>
+                        <span
+                          className={`postit-val${r.secret ? ' masked' : ''}`}
+                          title={r.secret ? '가려둔 값' : r.text}
+                        >
                           {r.text}
                         </span>
                         {/* 링크를 열자고 노트를 펼칠 일은 없어야 한다 */}
@@ -689,6 +703,9 @@ function NoteModal({ note, onSave, onDelete, onCopy, onPeek, onReload, onNotify,
               onToggleMultiline={() =>
                 commitEntries(entries.map((x) => (x.id === e.id ? toggleMultiline(x) : x)))
               }
+              onToggleSecret={() =>
+                commitEntries(entries.map((x) => (x.id === e.id ? { ...x, s: !x.s } : x)))
+              }
               onDelete={() => removeEntry(e)}
             />
           ))}
@@ -757,6 +774,7 @@ function EntryRow({
   onCopy,
   onFinish,
   onToggleMultiline,
+  onToggleSecret,
   onDelete,
 }: {
   entry: NoteEntry;
@@ -767,12 +785,14 @@ function EntryRow({
   onCopy: (value: string, label?: string) => void;
   onFinish: () => void;
   onToggleMultiline: () => void;
+  onToggleSecret: () => void;
   onDelete: () => void;
 }) {
   const fields = rawFields(entry);
   const label = fields.length > 1 ? fields[0].trim() : '';
   const values = valuesOf(entry);
   const multiline = isMultiline(entry);
+  const secret = isSecret(entry);
   const boxRef = useRef<HTMLDivElement>(null);
 
   /** 칸을 추가하고 그리로 커서를 옮긴다. 렌더 뒤에 잡아야 해서 한 틱 미룬다. */
@@ -913,6 +933,27 @@ function EntryRow({
       <span className="entry-at" title={new Date(entry.at).toLocaleString('ko-KR')}>
         {relativeTime(entry.at)}
       </span>
+
+      {/* 카드에서만 가린다 — 잠금이 아니라 어깨너머 가리개다 */}
+      <button
+        type="button"
+        className={`act entry-secret${secret ? ' on' : ''}`}
+        title={secret ? '카드에서 가리는 중 (누르면 보이게)' : '카드에서 가리기'}
+        aria-label={secret ? '카드에서 가리는 중' : '카드에서 가리기'}
+        onClick={onToggleSecret}
+      >
+        {secret ? (
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 3l18 18M10.6 10.7a2 2 0 0 0 2.8 2.8" />
+            <path d="M6.7 6.9C4.6 8.2 3 10.2 2.5 12c1.2 3.3 5 6 9.5 6 1.7 0 3.3-.4 4.7-1.1M9.9 6.2A9.9 9.9 0 0 1 12 6c4.5 0 8.3 2.7 9.5 6-.4 1.3-1.3 2.8-2.7 4" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M2.5 12C3.7 8.7 7.5 6 12 6s8.3 2.7 9.5 6c-1.2 3.3-5 6-9.5 6s-8.3-2.7-9.5-6Z" />
+            <circle cx="12" cy="12" r="2.4" />
+          </svg>
+        )}
+      </button>
 
       <button
         type="button"

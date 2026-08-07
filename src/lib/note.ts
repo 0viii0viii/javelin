@@ -70,6 +70,21 @@ export function entryText(e: NoteEntry): string {
   return fieldsOf(e).join(': ');
 }
 
+/** 라벨만 봐도 가려야 할 값 — 새 항목의 기본값을 정하는 데만 쓴다. */
+const SECRET_RE = /(비밀\s*번호|비번|암호|pw|password|passwd|pin|otp|secret|token|api\s*key)/i;
+
+export function looksSecret(label: string): boolean {
+  return SECRET_RE.test(label);
+}
+
+/** 카드에서 값을 가릴 항목인지. */
+export function isSecret(e: NoteEntry): boolean {
+  return e.s === true;
+}
+
+/** 가려서 보여줄 글 — 길이는 흘리지 않게 항상 같은 개수로. */
+export const MASK = '••••••••';
+
 /** 여러 줄 항목인지 — 마지막 칸이 덩어리 글이다. */
 export function isMultiline(e: NoteEntry): boolean {
   return e.m === true;
@@ -132,10 +147,12 @@ export function entriesFromText(text: string): NoteEntry[] {
 }
 
 export function newEntry(line: string): NoteEntry {
-  return withFields(
+  const e = withFields(
     { id: crypto.randomUUID(), k: '', v: '', at: new Date().toISOString() },
     splitFields(line),
   );
+  // `PW:abc123` 처럼 라벨이 대놓고 말해주면 처음부터 가려둔다. 나머지는 손으로 켠다.
+  return looksSecret(labelOf(e)) ? { ...e, s: true } : e;
 }
 
 /** 여러 줄 항목 하나 — 라벨(있으면)과 아직 빈 본문. */
