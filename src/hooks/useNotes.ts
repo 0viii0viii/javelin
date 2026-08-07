@@ -102,17 +102,27 @@ export function useNotes(userId: string | undefined, category: Category) {
     void load();
   }, [userId, load]);
 
-  const add = useCallback(async (): Promise<string | undefined> => {
-    if (!userId) return;
-    const { data, error } = await supabase.from('notes').insert({ category }).select().single();
-    if (error) {
-      setError(error.message);
-      return;
-    }
-    const note = normalize(data as Note);
-    setNotes((prev) => sortNotes([note, ...prev]));
-    return note.id;
-  }, [userId, category]);
+  /** 새 메모. 적어둔 게 있으면 그대로 채워 만든다(빈 행을 먼저 만들지 않는다). */
+  const add = useCallback(
+    async (
+      init?: Partial<Pick<Note, 'title' | 'entries' | 'tags'>>,
+    ): Promise<string | undefined> => {
+      if (!userId) return;
+      const { data, error } = await supabase
+        .from('notes')
+        .insert({ category, ...init })
+        .select()
+        .single();
+      if (error) {
+        setError(error.message);
+        return;
+      }
+      const note = normalize(data as Note);
+      setNotes((prev) => sortNotes([note, ...prev]));
+      return note.id;
+    },
+    [userId, category],
+  );
 
   const update = useCallback(
     async (id: string, patch: Partial<Pick<Note, 'title' | 'entries' | 'tags'>>) => {

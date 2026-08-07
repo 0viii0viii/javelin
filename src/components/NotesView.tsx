@@ -33,6 +33,7 @@ import {
   toggleMultiline,
   primaryValue,
   rawFields,
+  splitFields,
   valuesOf,
   withFields,
 } from '../lib/note';
@@ -181,7 +182,7 @@ const NOTE_KEYS: [string, string][] = [
   [`${KEY.mod}K`, '빠른 찾기 (어느 탭에서든)'],
   ['↑ ↓', '줄 옮겨 다니기'],
   [KEY.enter, '펼치기'],
-  ['c', '새 노트'],
+  ['c', '적기 칸으로'],
   ['f', '고정 / 해제'],
   ['/', '검색으로'],
   [`${KEY.mod}C`, '대표값 복사'],
@@ -228,10 +229,12 @@ export function NotesView({
   const [trashOpen, setTrashOpen] = useState(false);
   const [tagPanel, setTagPanel] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
-  const [cursor, setCursor] = useState(0); // 키보드로 고른 카드
+  const [cursor, setCursor] = useState(0); // 키보드로 고른 줄
+  const [draftLine, setDraftLine] = useState(''); // 목록 맨 위 한 줄 적기
   const [toasts, setToasts] = useState<Toast[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const draftRef = useRef<HTMLInputElement>(null);
   const keepQuery = useRef(false); // 공간을 옮겨도 검색어를 지우지 않을 차례인지
 
   // 반대 공간에 몇 개나 걸리는지 — 지금 공간에서 빈손일 때만 세어 본다
@@ -371,9 +374,35 @@ export function NotesView({
     [touch, notify],
   );
 
-  async function handleAdd() {
-    const id = await add();
-    if (id) setOpenId(id);
+  /**
+   * 한 줄로 적고 끝낸다.
+   *
+   * 예전엔 '＋ 새 노트' 가 DB에 빈 행부터 만들고 모달을 띄웠다. 제목을 치고
+   * Enter 를 눌러도 아무 일이 없어서(제목 칸에 키 처리가 없었다) 마우스로
+   * 아래 칸을 다시 찍어야 했다. 값 하나 넣자고 치를 절차가 아니다.
+   *
+   * 규칙은 빠른 추가 창과 같다 — 첫 칸이 제목, 나머지가 항목 하나.
+   */
+  async function addLine(line: string, open = false) {
+    const text = line.trim();
+    if (!text) {
+      // 빈 채로 펼치기를 누른 것 — 그때만 빈 노트를 만들어 연다
+      const id = await add();
+      if (id) setOpenId(id);
+      return;
+    }
+    const [head, ...more] = text.split(/\r?\n/);
+    const fields = splitFields(head);
+    const rest = fields.slice(1).join(':');
+    const entries = [
+      ...(rest ? [newEntry(rest)] : []),
+      // 여러 줄을 붙여넣었으면 나머지 줄도 항목으로 (계정 정보는 늘 덩어리로 온다)
+      ...entriesFromText(more.join('\n')),
+    ];
+    const id = await add({ title: fields[0] ?? head, entries });
+    setDraftLine('');
+    if (id && open) setOpenId(id);
+    else if (id) notify(`'${fields[0] ?? head}' 추가됨`);
   }
 
   // 여는 것만으로는 '썼다'로 치지 않는다 — 찾다가 잘못 연 노트가 맨 위로 올라오면
@@ -402,7 +431,7 @@ export function NotesView({
       handleOpen(note.id);
     } else if (e.key === 'c' && !e.metaKey && !e.ctrlKey) {
       e.preventDefault();
-      void handleAdd();
+      draftRef.current?.focus();
     } else if (e.key === 'f' && note) {
       e.preventDefault();
       void togglePin(note.id, !note.pinned);
@@ -493,9 +522,50 @@ export function NotesView({
       {error && <p className="msg error">{error}</p>}
 
       <div className="note-list" ref={listRef} tabIndex={-1} onKeyDown={onListKeyDown}>
-        <button type="button" className="note-new" onClick={handleAdd}>
-          <span className="note-new-plus">＋</span>새 노트
-        </button>
+        {/* 늘 열려 있는 한 줄 — 적고 Enter 면 끝난다. 모달도, 빈 행 만들기도 없다 */}
+        <div className="note-new">
+          <span className="note-new-plus">＋</span>
+          <input
+            ref={draftRef}
+            className="note-new-input"
+            value={draftLine}
+            placeholder="피그마:ID:PW — 한 줄로 적고 Enter"
+            spellCheck={false}
+            autoComplete="off"
+            onChange={(e) => setDraftLine(e.target.value)}
+            onPaste={(e) => {
+              // 여러 줄은 입력칸에서 뭉개지므로 곧장 메모로 만든다
+              const text = e.clipboardData.getData('text');
+              if (!/\r?\n/.test(text.trim())) return;
+              e.preventDefault();
+              void addLine(text, false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                // ⌘ 를 같이 누르면 만들고 펼친다 (태그나 항목을 더 붙일 때)
+                void addLine(draftLine, e.metaKey || e.ctrlKey);
+              } else if (e.key === 'Escape') {
+                setDraftLine('');
+              } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                setCursor(0);
+                listRef.current?.focus();
+              }
+            }}
+          />
+          <button
+            type="button"
+            className="note-new-open"
+            title={`펼쳐서 적기 (${KEY.mod}${KEY.enter})`}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              void addLine(draftLine, true);
+            }}
+          >
+            펼쳐서
+          </button>
+        </div>
 
         {filtered.map((n, i) => {
           // 검색 중이면 '걸린 항목'을 우선해서 보여준다

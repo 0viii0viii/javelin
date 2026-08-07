@@ -2592,31 +2592,70 @@ body {
   outline: none;
 }
 
-/* 새 노트 — 목록의 첫 줄. 격자 첫 칸을 먹으면 카드가 한 칸씩 밀린다 */
+/* 새 메모 — 늘 열려 있는 한 줄. 적고 Enter 면 끝난다 */
 .note-new {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 9px 8px;
-  background: none;
-  border: none;
+  padding: 7px 8px;
   border-bottom: 1px solid var(--line-soft);
-  text-align: left;
-  font-family: var(--font-ui);
-  font-size: 12.5px;
-  color: var(--faint);
-  cursor: pointer;
-  transition: color 0.15s ease, background 0.15s ease;
 }
 
-.note-new:hover {
-  color: var(--accent);
+.note-new:focus-within {
   background: var(--panel-2);
 }
 
 .note-new-plus {
-  font-size: 15px;
+  flex-shrink: 0;
+  font-size: 14px;
   line-height: 1;
+  color: var(--faint);
+}
+
+.note-new:focus-within .note-new-plus {
+  color: var(--accent);
+}
+
+.note-new-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink);
+  padding: 2px 0;
+}
+
+.note-new-input:focus {
+  outline: none;
+}
+
+.note-new-input::placeholder {
+  color: var(--faint);
+}
+
+/* 펼쳐서 적기 — 태그나 항목을 더 붙일 때만 쓰는 옆길이라 눈에 덜 띄게 */
+.note-new-open {
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.note-new:focus-within .note-new-open,
+.note-new:hover .note-new-open {
+  opacity: 1;
+}
+
+.note-new-open:hover {
+  color: var(--accent);
 }
 
 /* 고정 / 그 밖에 */
