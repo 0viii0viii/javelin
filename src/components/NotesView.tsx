@@ -575,6 +575,7 @@ export function NotesView({
           onPeek={peekUpdatedAt}
           onReload={reloadNote}
           onNotify={notify}
+          onTogglePin={() => void togglePin(openNote.id, !openNote.pinned)}
           onClose={() => {
             // 아무것도 안 적은 빈 노트는 남기지 않는다
             const n = openNote;
@@ -645,10 +646,21 @@ interface ModalProps {
   onPeek: (id: string) => Promise<string | undefined>;
   onReload: (id: string) => Promise<Note | undefined>;
   onNotify: (text: string, undo?: () => void) => void;
+  onTogglePin: () => void;
   onClose: () => void;
 }
 
-function NoteModal({ note, onSave, onDelete, onCopy, onPeek, onReload, onNotify, onClose }: ModalProps) {
+function NoteModal({
+  note,
+  onSave,
+  onDelete,
+  onCopy,
+  onPeek,
+  onReload,
+  onNotify,
+  onTogglePin,
+  onClose,
+}: ModalProps) {
   const [title, setTitle] = useState(note.title);
   const [tags, setTags] = useState<string[]>(note.tags ?? []);
   const [entries, setEntries] = useState<NoteEntry[]>(note.entries ?? []);
@@ -781,6 +793,19 @@ function NoteModal({ note, onSave, onDelete, onCopy, onPeek, onReload, onNotify,
               saveTitle(e.target.value);
             }}
           />
+          {/* 펼쳐놓고도 고정할 수 있게 — 카드에만 있으면 닫았다 다시 눌러야 했다 */}
+          <button
+            type="button"
+            className={`act note-pin${note.pinned ? ' on' : ''}`}
+            aria-label={note.pinned ? '고정 해제' : '고정'}
+            title={note.pinned ? '고정 해제' : '맨 위에 고정'}
+            onClick={onTogglePin}
+          >
+            <svg viewBox="0 0 24 24" width="15" height="15" fill={note.pinned ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 4h6l-.7 5.2 3.2 3.1H6.5l3.2-3.1L9 4ZM12 12.3V20" />
+            </svg>
+          </button>
+
           {/* 노트를 통째로 옮길 때 — 적어 넣던 모양 그대로라 다시 붙여넣으면 항목이 되살아난다 */}
           <button
             type="button"
