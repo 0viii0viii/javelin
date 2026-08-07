@@ -1,4 +1,5 @@
 import {
+  Fragment,
   useCallback,
   useEffect,
   useMemo,
@@ -41,12 +42,12 @@ function entryMatches(e: NoteEntry, q: string): boolean {
   return entryText(e).toLowerCase().includes(q);
 }
 
-/** 카드에 그릴 한 줄. 라벨 줄은 복사할 값이 없다. */
-interface PreviewRow {
+/** 목록 한 줄 — 라벨 열 + 값 열. */
+interface PreviewLine {
   key: string;
-  text: string; // 카드에 보이는 글 (여러 줄은 한 줄로 눌러서)
+  label: string; // 한 항목의 첫 줄에만 적는다 (`ID`/`PW` 처럼 값마다 라벨이 있진 않다)
+  text: string; // 눈에 보이는 글 (여러 줄은 한 줄로 눌러서)
   raw: string; // 복사할 원래 값
-  label: boolean;
   secret: boolean; // 가린 값 — 툴팁으로도 흘리면 안 된다
 }
 
@@ -58,41 +59,40 @@ function entryName(e: NoteEntry): string {
   return flatten(valuesOf(e)[0] ?? '');
 }
 
+/** 한 메모가 목록에서 차지하는 줄 수. 이만큼이 줄 높이의 위 끝이다. */
+const PREVIEW_MAX = 3;
+
 /**
- * 카드에 보여줄 줄 목록 — 라벨을 값 위에 따로 놓아 값이 카드 폭을 다 쓰게 한다.
+ * 목록에 보여줄 줄들 — 라벨을 값 왼쪽 열에 맞춰 세로로 훑히게 한다.
  *
- * 자리가 모자라면 거기서 멈춘다. 예전엔 안 맞는 항목을 건너뛰고 뒤엣것을 계속
- * 담았는데, 그러면 카드에 적힌 순서가 노트 안 순서와 달라진다.
+ * 자리가 모자라면 그 항목은 통째로 뒤로 미룬다. 값 일부만 걸쳐 보이면
+ * 그게 무슨 값인지 되레 헷갈린다. 미룬 것들은 이름으로 세어 알려준다.
  */
-function previewRows(
+function previewLines(
   entries: NoteEntry[],
-  max: number,
-): { rows: PreviewRow[]; hidden: string[] } {
-  const rows: PreviewRow[] = [];
+  max = PREVIEW_MAX,
+): { lines: PreviewLine[]; hidden: string[] } {
+  const lines: PreviewLine[] = [];
   const hidden: string[] = [];
   for (const e of entries) {
-    const label = labelOf(e);
     const values = valuesOf(e);
-    const need = (label ? 1 : 0) + values.length;
-    if (hidden.length || rows.length + need > max) {
-      hidden.push(entryName(e));
+    if (hidden.length || !values.length || values.length > max - lines.length) {
+      if (values.length) hidden.push(entryName(e));
       continue;
     }
-    if (label)
-      rows.push({ key: `${e.id}:label`, text: label, raw: label, label: true, secret: false });
-    // 카드는 한 줄짜리 자리라 줄바꿈은 눌러 보여주고, 복사는 원래 모양 그대로 한다
+    const label = labelOf(e);
     const hide = isSecret(e);
     values.forEach((v, i) =>
-      rows.push({
+      lines.push({
         key: `${e.id}:${i}`,
+        label: i === 0 ? label : '',
         text: hide ? MASK : flatten(v),
         raw: v,
-        label: false,
         secret: hide,
       }),
     );
   }
-  return { rows, hidden: hidden.filter(Boolean) };
+  return { lines, hidden: hidden.filter(Boolean) };
 }
 
 /** 제목·태그·항목(키·값) 전체에서 검색. */
@@ -181,7 +181,7 @@ const TAG_LIMIT = 8;
  * 만들어만 두고 아무 데도 안 적어놨더니, 단일 글자키라 우연히 눌러 발견될 일도 없었다.
  */
 const NOTE_KEYS: [string, string][] = [
-  ['↑ ↓ ← →', '카드 옮겨 다니기'],
+  ['↑ ↓', '줄 옮겨 다니기'],
   [KEY.enter, '펼치기'],
   ['c', '새 노트'],
   ['f', '고정 / 해제'],
@@ -229,7 +229,7 @@ export function NotesView({
   const [cursor, setCursor] = useState(0); // 키보드로 고른 카드
   const [toasts, setToasts] = useState<Toast[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   const keepQuery = useRef(false); // 공간을 옮겨도 검색어를 지우지 않을 차례인지
 
   // 반대 공간에 몇 개나 걸리는지 — 지금 공간에서 빈손일 때만 세어 본다
@@ -315,6 +315,22 @@ export function NotesView({
     setCursor((c) => Math.min(c, Math.max(0, filtered.length - 1)));
   }, [filtered.length]);
 
+  // 방향키로 고른 줄이 화면 밖으로 나가지 않게
+  useEffect(() => {
+    listRef.current?.querySelectorAll('.note-row')[cursor]?.scrollIntoView({ block: 'nearest' });
+  }, [cursor]);
+
+  /**
+   * 고정과 나머지를 눈에 보이게 가른다 — 테두리 색만으로는 한 덩어리로 읽힌다.
+   * 목록은 이미 '고정 먼저' 로 정렬돼 있어서 경계 하나만 찾으면 된다.
+   * 한쪽만 있으면 굳이 나누지 않는다 (머리글이 소음이 된다).
+   */
+  const restFrom = useMemo(() => {
+    const i = filtered.findIndex((n) => !n.pinned);
+    return i === -1 ? filtered.length : i;
+  }, [filtered]);
+  const showSections = restFrom > 0 && restFrom < filtered.length;
+
   // 여기서 못 찾았을 때만 반대 공간을 들춰본다. 타이핑 도중에 계속 읽지 않게 조금 미룬다.
   useEffect(() => {
     if (!q || filtered.length > 0) {
@@ -363,18 +379,15 @@ export function NotesView({
     notify(`'${note.title || '제목 없음'}' 삭제됨`, () => void restore(note.id));
   }
 
-  // 목록 단축키: ↑↓←→ 이동 · Enter 열기 · ⌘C 복사 · f 고정 · / 검색 · c 새 노트
-  function onGridKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+  // 목록 단축키: ↑↓ 이동 · Enter 열기 · ⌘C 복사 · f 고정 · / 검색 · c 새 노트
+  function onListKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const note = filtered[cursor];
-    const cols = Math.max(1, Math.round((gridRef.current?.clientWidth ?? 600) / 200));
     const move = (d: number) => {
       e.preventDefault();
       setCursor((c) => Math.min(filtered.length - 1, Math.max(0, c + d)));
     };
-    if (e.key === 'ArrowRight' || e.key === 'j') move(1);
-    else if (e.key === 'ArrowLeft' || e.key === 'k') move(-1);
-    else if (e.key === 'ArrowDown') move(cols);
-    else if (e.key === 'ArrowUp') move(-cols);
+    if (e.key === 'ArrowDown' || e.key === 'j') move(1);
+    else if (e.key === 'ArrowUp' || e.key === 'k') move(-1);
     else if (e.key === 'Enter' && note) {
       e.preventDefault();
       handleOpen(note.id);
@@ -458,7 +471,7 @@ export function NotesView({
           if (e.key === 'ArrowDown') {
             e.preventDefault();
             setCursor(0);
-            gridRef.current?.focus();
+            listRef.current?.focus();
           }
         }}
         spellCheck={false}
@@ -492,39 +505,41 @@ export function NotesView({
 
       {error && <p className="msg error">{error}</p>}
 
-      <div className="note-grid" ref={gridRef} tabIndex={-1} onKeyDown={onGridKeyDown}>
-        <button type="button" className="postit-new" onClick={handleAdd}>
-          <span className="postit-new-plus">＋</span>
-          <span className="postit-new-label">새 노트</span>
+      <div className="note-list" ref={listRef} tabIndex={-1} onKeyDown={onListKeyDown}>
+        <button type="button" className="note-new" onClick={handleAdd}>
+          <span className="note-new-plus">＋</span>새 노트
         </button>
 
         {filtered.map((n, i) => {
           // 검색 중이면 '걸린 항목'을 우선해서 보여준다
           const hits = q ? n.entries.filter((e) => entryMatches(e, q)) : [];
-          const { rows, hidden } = previewRows(hits.length ? hits : n.entries, 5);
+          const { lines, hidden } = previewLines(hits.length ? hits : n.entries);
 
           return (
-            <div
-              key={n.id}
-              role="button"
-              // Tab 으로도 카드에 닿게 한다 (그리드의 방향키 이동은 아는 사람만 쓰는 단축키다)
-              tabIndex={0}
-              aria-label={n.title || '제목 없음'}
-              className={`postit${n.pinned ? ' pinned' : ''}${i === cursor ? ' cursor' : ''}`}
-              onClick={() => handleOpen(n.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleOpen(n.id);
-                }
-              }}
-              onFocus={() => setCursor(i)}
-            >
-              <div className="postit-head">
-                <span className="postit-title">{n.title || '제목 없음'}</span>
+            <Fragment key={n.id}>
+              {showSections && i === 0 && <p className="note-sec">고정 {restFrom}</p>}
+              {showSections && i === restFrom && (
+                <p className="note-sec">그 밖에 {filtered.length - restFrom}</p>
+              )}
+
+              <div
+                role="button"
+                // Tab 으로도 줄에 닿게 한다 (방향키 이동은 아는 사람만 쓰는 단축키다)
+                tabIndex={0}
+                aria-label={n.title || '제목 없음'}
+                className={`note-row${n.pinned ? ' pinned' : ''}${i === cursor ? ' cursor' : ''}`}
+                onClick={() => handleOpen(n.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleOpen(n.id);
+                  }
+                }}
+                onFocus={() => setCursor(i)}
+              >
                 <button
                   type="button"
-                  className={`postit-pin${n.pinned ? ' on' : ''}`}
+                  className={`row-pin${n.pinned ? ' on' : ''}`}
                   aria-label={n.pinned ? '고정 해제' : '고정'}
                   title={n.pinned ? '고정 해제 (f)' : '고정 (f)'}
                   onClick={(e) => {
@@ -536,60 +551,55 @@ export function NotesView({
                     <path d="M9 4h6l-.7 5.2 3.2 3.1H6.5l3.2-3.1L9 4ZM12 12.3V20" />
                   </svg>
                 </button>
-              </div>
 
-              {rows.length > 0 && (
-                <div className="postit-preview">
-                  {rows.map((r) =>
-                    r.label ? (
-                      <span key={r.key} className="postit-label" title={r.text}>
-                        {r.text}
-                      </span>
-                    ) : (
-                      <div key={r.key} className="postit-line">
-                        <span
-                          className={`postit-val${r.secret ? ' masked' : ''}`}
-                          title={r.secret ? '가려둔 값' : r.text}
-                        >
-                          {r.text}
-                        </span>
-                        {/* 링크를 열자고 노트를 펼칠 일은 없어야 한다 */}
-                        <OpenLink value={r.raw} className="postit-open" />
-                        <button
-                          type="button"
-                          className="postit-copy"
-                          aria-label="값 복사"
-                          title="값 복사"
-                          onClick={(ev) => {
-                            ev.stopPropagation();
-                            void handleCopy(n, r.raw);
-                          }}
-                        >
-                          <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                            <rect x="9" y="9" width="11" height="11" rx="2" />
-                            <path d="M5 15V5a2 2 0 0 1 2-2h10" />
-                          </svg>
-                        </button>
-                      </div>
-                    ),
+                <div className="row-name">
+                  <span className="row-title">{n.title || '제목 없음'}</span>
+                  {n.tags.length > 0 && (
+                    <span className="row-tags">{n.tags.map((t) => `#${t}`).join(' ')}</span>
                   )}
+                </div>
+
+                <div className="row-vals">
+                  {lines.map((l) => (
+                    <div key={l.key} className="row-line">
+                      <span className="row-label" title={l.label}>
+                        {l.label}
+                      </span>
+                      <span
+                        className={`row-val${l.secret ? ' masked' : ''}`}
+                        title={l.secret ? '가려둔 값' : l.text}
+                      >
+                        {l.text}
+                      </span>
+                      {/* 링크를 열자고 노트를 펼칠 일은 없어야 한다 */}
+                      <OpenLink value={l.raw} className="row-open" />
+                      <button
+                        type="button"
+                        className="row-copy"
+                        aria-label="값 복사"
+                        title="값 복사"
+                        onClick={(ev) => {
+                          ev.stopPropagation();
+                          void handleCopy(n, l.raw);
+                        }}
+                      >
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <rect x="9" y="9" width="11" height="11" rx="2" />
+                          <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+                        </svg>
+                      </button>
+                    </div>
+                  ))}
+
                   {/* 무엇이 더 있는지 이름으로 알려준다 — 숫자만 있으면 열어봐야 안다 */}
                   {hidden.length > 0 && (
-                    <span className="postit-more" title={hidden.join(', ')}>
+                    <span className="row-more" title={hidden.join(', ')}>
                       ＋{hidden.length} · {hidden.join(', ')}
                     </span>
                   )}
                 </div>
-              )}
-
-              {n.tags.length > 0 && (
-                <span className="postit-tags">
-                  {n.tags.map((t) => (
-                    <span key={t}>#{t}</span>
-                  ))}
-                </span>
-              )}
-            </div>
+              </div>
+            </Fragment>
           );
         })}
       </div>
