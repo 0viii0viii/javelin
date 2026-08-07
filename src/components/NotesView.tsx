@@ -100,15 +100,31 @@ interface Toast {
 }
 
 export function NotesView({ userId, category }: { userId: string; category: Category }) {
-  const { notes, loading, error, add, update, touch, togglePin, remove, restore, purge, refetch } =
-    useNotes(userId, category);
+  const {
+    notes,
+    trash,
+    loading,
+    error,
+    add,
+    update,
+    touch,
+    togglePin,
+    remove,
+    restore,
+    purge,
+    emptyTrash,
+    refetch,
+  } = useNotes(userId, category);
   const [query, setQuery] = useState('');
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [trashOpen, setTrashOpen] = useState(false);
   const [cursor, setCursor] = useState(0); // 키보드로 고른 카드
   const [toasts, setToasts] = useState<Toast[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+
+  const closeTrash = useCallback(() => setTrashOpen(false), []);
 
   const notify = useCallback((text: string, undo?: () => void) => {
     const id = Date.now() + Math.random();
@@ -125,6 +141,7 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
     setQuery('');
     setActiveTag(null);
     setOpenId(null);
+    setTrashOpen(false);
     setCursor(0);
   }, [category]);
 
@@ -210,10 +227,22 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
 
   return (
     <div className="notes">
-      <p className={`notes-space ctx-${category}`}>
-        <span className="ctx-dot" />
-        {CONTEXT_LABEL[category]} 메모
-      </p>
+      <div className="notes-top">
+        <p className={`notes-space ctx-${category}`}>
+          <span className="ctx-dot" />
+          {CONTEXT_LABEL[category]} 메모
+        </p>
+
+        {/* 지운 게 있을 때만 나온다 — 휴지통은 지우고 나서야 찾게 되는 곳이다 */}
+        {trash.length > 0 && (
+          <button type="button" className="trash-open" onClick={() => setTrashOpen(true)}>
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+            </svg>
+            휴지통 {trash.length}
+          </button>
+        )}
+      </div>
 
       <input
         ref={searchRef}
@@ -361,6 +390,22 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
             if (!n.title.trim() && !n.entries.length && !n.tags.length) void purge(n.id);
             setOpenId(null);
           }}
+        />
+      )}
+
+      {trashOpen && trash.length > 0 && (
+        <TrashPanel
+          trash={trash}
+          onRestore={(n) => {
+            void restore(n.id);
+            notify(`'${n.title || '제목 없음'}' 되살림`);
+          }}
+          onPurge={(n) => void purge(n.id)}
+          onEmpty={() => {
+            void emptyTrash();
+            setTrashOpen(false);
+          }}
+          onClose={closeTrash}
         />
       )}
 
@@ -671,6 +716,98 @@ function EntryRow({
       <button type="button" className="act entry-del" aria-label="항목 삭제" onClick={onDelete}>
         ×
       </button>
+    </div>
+  );
+}
+
+/**
+ * 휴지통 — 지운 노트를 되살리거나 완전히 없앤다.
+ *
+ * 소프트 삭제는 진작부터 하고 있었는데 되살릴 길이 삭제 직후 토스트뿐이라,
+ * 그걸 놓치면 행이 멀쩡히 남아 있는데도 다시 찾을 방법이 없었다.
+ */
+function TrashPanel({
+  trash,
+  onRestore,
+  onPurge,
+  onEmpty,
+  onClose,
+}: {
+  trash: Note[];
+  onRestore: (n: Note) => void;
+  onPurge: (n: Note) => void;
+  onEmpty: () => void;
+  onClose: () => void;
+}) {
+  // 완전 삭제는 되돌릴 수 없으니 한 번 더 묻는다 (한 번 더 누르면 실행)
+  const [armed, setArmed] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (armed) setArmed(null);
+      else onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [armed, onClose]);
+
+  return (
+    <div
+      className="note-overlay"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="note-modal trash-modal" role="dialog" aria-modal="true" aria-label="휴지통">
+        <header className="note-head">
+          <span className="trash-title">휴지통</span>
+          <button
+            type="button"
+            className={`trash-empty${armed === 'all' ? ' armed' : ''}`}
+            onClick={() => (armed === 'all' ? onEmpty() : setArmed('all'))}
+          >
+            {armed === 'all' ? '정말 비울까요?' : '비우기'}
+          </button>
+          <button type="button" className="act note-close" aria-label="닫기" title="닫기 (Esc)" onClick={onClose}>
+            ×
+          </button>
+        </header>
+
+        <div className="trash-list">
+          {trash.map((n) => {
+            const first = n.entries.find((e) => fieldsOf(e).length);
+            return (
+              <div key={n.id} className="trash-row">
+                <div className="trash-main">
+                  <span className="trash-name">{n.title || '제목 없음'}</span>
+                  {first && <span className="trash-peek">{entryText(first)}</span>}
+                </div>
+
+                <span className="trash-at" title={new Date(n.deleted_at ?? '').toLocaleString('ko-KR')}>
+                  {n.deleted_at ? relativeTime(n.deleted_at) : ''}
+                </span>
+
+                <button type="button" className="trash-back" onClick={() => onRestore(n)}>
+                  되살리기
+                </button>
+
+                <button
+                  type="button"
+                  className={`act trash-purge${armed === n.id ? ' armed' : ''}`}
+                  title="완전 삭제"
+                  aria-label="완전 삭제"
+                  onClick={() => (armed === n.id ? onPurge(n) : setArmed(n.id))}
+                >
+                  {armed === n.id ? '정말?' : '×'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="trash-foot">되살리면 원래 공간의 메모 목록으로 돌아갑니다</p>
+      </div>
     </div>
   );
 }

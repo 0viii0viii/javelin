@@ -26,6 +26,11 @@ function sortNotes(list: Note[]): Note[] {
   });
 }
 
+/** 휴지통은 방금 지운 게 맨 위 — 찾으러 오는 건 대개 직전에 지운 것이다. */
+function sortTrash(list: Note[]): Note[] {
+  return [...list].sort((a, b) => (b.deleted_at ?? '').localeCompare(a.deleted_at ?? ''));
+}
+
 /**
  * 영구 노트 모델.
  * - 목록은 '고정 → 최근 사용' 순. 읽기만 하고 안 고치는 노트(토큰 등)가 아래로 밀리지 않게.
@@ -34,6 +39,8 @@ function sortNotes(list: Note[]): Note[] {
  */
 export function useNotes(userId: string | undefined, category: Category) {
   const [notes, setNotes] = useState<Note[]>([]);
+  // 지운 노트 — 최근에 지운 것부터. 되살릴 길이 없으면 소프트 삭제를 해둔 의미가 없다.
+  const [trash, setTrash] = useState<Note[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,6 +48,11 @@ export function useNotes(userId: string | undefined, category: Category) {
   const reqId = useRef(0);
   // 저장이 날아가는 중인지 — 배경 동기화가 방금 적은 걸 되돌리지 않게 세어둔다.
   const writing = useRef(0);
+  // 목록/휴지통 사이를 옮길 때 상대 목록을 봐야 해서 최신 값을 들고 있는다.
+  const notesRef = useRef<Note[]>([]);
+  const trashRef = useRef<Note[]>([]);
+  notesRef.current = notes;
+  trashRef.current = trash;
 
   /** 서버 쓰기 하나를 감싼다. 실패는 에러 메시지로만 알리고 낙관적 갱신은 그대로 둔다. */
   const write = useCallback(async (run: () => PromiseLike<{ error: { message: string } | null }>) => {
@@ -57,11 +69,8 @@ export function useNotes(userId: string | undefined, category: Category) {
     if (!userId) return;
     const my = ++reqId.current;
     setError(null);
-    const { data, error } = await supabase
-      .from('notes')
-      .select('*')
-      .eq('category', category)
-      .is('deleted_at', null);
+    // 지운 것까지 한 번에 받아 나눈다. 휴지통 때문에 왕복을 한 번 더 하긴 아깝다.
+    const { data, error } = await supabase.from('notes').select('*').eq('category', category);
     if (my !== reqId.current) return; // 더 최신 요청이 있으면 이 응답은 버린다
     if (error) {
       setError(error.message);
@@ -70,7 +79,9 @@ export function useNotes(userId: string | undefined, category: Category) {
     }
     // 서버에 없는(구버전) 필드는 안전한 기본값으로 — undefined 가 그대로 저장되어
     // 기존 항목을 지우는 사고를 막는다.
-    setNotes(sortNotes((data as Note[]).map(normalize)));
+    const all = (data as Note[]).map(normalize);
+    setNotes(sortNotes(all.filter((n) => !n.deleted_at)));
+    setTrash(sortTrash(all.filter((n) => n.deleted_at)));
     setLoading(false);
   }, [userId, category]);
 
@@ -84,6 +95,7 @@ export function useNotes(userId: string | undefined, category: Category) {
     // 안 그러면 새 목록이 도착할 때까지 '이전 공간의 메모'가 그대로 보여서
     // 전환이 안 된 것처럼 느껴진다.
     setNotes([]);
+    setTrash([]);
     setLoading(true);
     void load();
   }, [userId, load]);
@@ -128,44 +140,47 @@ export function useNotes(userId: string | undefined, category: Category) {
     [write],
   );
 
-  /** 소프트 삭제 — 목록에서만 빼고 행은 남긴다(되돌리기용). */
+  /** 소프트 삭제 — 목록에서 빼 휴지통으로 옮긴다. 행은 그대로 남는다. */
   const remove = useCallback(
     async (id: string) => {
+      const gone = notesRef.current.find((n) => n.id === id);
+      if (!gone) return;
+      const deleted_at = new Date().toISOString();
       setNotes((prev) => prev.filter((n) => n.id !== id));
-      await write(() =>
-        supabase.from('notes').update({ deleted_at: new Date().toISOString() }).eq('id', id),
-      );
+      setTrash((prev) => sortTrash([{ ...gone, deleted_at }, ...prev.filter((n) => n.id !== id)]));
+      await write(() => supabase.from('notes').update({ deleted_at }).eq('id', id));
     },
     [write],
   );
 
-  const restore = useCallback(async (id: string) => {
-    writing.current += 1;
-    const { data, error } = await supabase
-      .from('notes')
-      .update({ deleted_at: null })
-      .eq('id', id)
-      .select()
-      .single();
-    writing.current -= 1;
-    if (error) {
-      setError(error.message);
-      return;
-    }
-    const note = normalize(data as Note);
-    // 되살린 노트가 지금 보고 있는 공간의 것일 때만 목록에 되돌린다
-    if (note.category !== category) return;
-    setNotes((prev) => sortNotes([...prev.filter((n) => n.id !== id), note]));
-  }, [category]);
+  const restore = useCallback(
+    async (id: string) => {
+      const back = trashRef.current.find((n) => n.id === id);
+      if (!back) return;
+      setTrash((prev) => prev.filter((n) => n.id !== id));
+      setNotes((prev) => sortNotes([...prev.filter((n) => n.id !== id), { ...back, deleted_at: null }]));
+      await write(() => supabase.from('notes').update({ deleted_at: null }).eq('id', id));
+    },
+    [write],
+  );
 
-  /** 완전 삭제 — 빈 노트 정리처럼 되돌릴 필요가 없을 때만. */
+  /** 완전 삭제 — 되돌릴 수 없다. 빈 노트 정리와 휴지통 비우기에만 쓴다. */
   const purge = useCallback(
     async (id: string) => {
       setNotes((prev) => prev.filter((n) => n.id !== id));
+      setTrash((prev) => prev.filter((n) => n.id !== id));
       await write(() => supabase.from('notes').delete().eq('id', id));
     },
     [write],
   );
+
+  /** 휴지통 비우기 — 지금 공간의 지운 노트를 전부 없앤다. */
+  const emptyTrash = useCallback(async () => {
+    setTrash([]);
+    await write(() =>
+      supabase.from('notes').delete().eq('category', category).not('deleted_at', 'is', null),
+    );
+  }, [write, category]);
 
   /**
    * 배경 동기화 — 창으로 돌아왔을 때 다시 읽는다.
@@ -176,5 +191,19 @@ export function useNotes(userId: string | undefined, category: Category) {
     await load();
   }, [load]);
 
-  return { notes, loading, error, add, update, touch, togglePin, remove, restore, purge, refetch };
+  return {
+    notes,
+    trash,
+    loading,
+    error,
+    add,
+    update,
+    touch,
+    togglePin,
+    remove,
+    restore,
+    purge,
+    emptyTrash,
+    refetch,
+  };
 }

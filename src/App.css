@@ -2157,13 +2157,40 @@ body {
 }
 
 /* ===================== 메모 ===================== */
+.notes-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
 .notes-space {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin: 0 0 10px;
+  margin: 0;
   font-size: 12.5px;
   font-weight: 600;
+}
+
+/* 휴지통 열기 — 지운 게 있을 때만 나오므로 눈에 크게 띌 필요는 없다 */
+.trash-open {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--faint);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.trash-open:hover {
+  color: var(--ink);
 }
 
 .notes-space.ctx-work {
@@ -2616,6 +2643,125 @@ body {
 
 .entry-main:focus-within .entry-add-hint {
   display: inline;
+}
+
+/* 휴지통 */
+.trash-title {
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.trash-empty {
+  background: none;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--soft);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.trash-empty:hover {
+  color: var(--red);
+  border-color: var(--red);
+}
+
+.trash-empty.armed {
+  color: var(--red);
+  border-color: var(--red);
+}
+
+.trash-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 11px;
+  border-top: 1px solid var(--line);
+}
+
+.trash-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.trash-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.trash-name {
+  font-size: 12.5px;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trash-peek {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trash-at {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--faint);
+}
+
+.trash-back {
+  flex-shrink: 0;
+  background: none;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--soft);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.trash-back:hover {
+  color: var(--accent);
+  border-color: var(--accent-line);
+}
+
+.trash-purge {
+  flex-shrink: 0;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.trash-purge.armed {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--red);
+  opacity: 1;
+}
+
+.trash-purge:hover {
+  color: var(--red);
+}
+
+.trash-foot {
+  margin: 10px 0 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--faint);
 }
 
 .entry-at {
