@@ -958,12 +958,15 @@ body {
 }
 
 /* 일정 있는 날 — 날짜 아래에 종류 아이콘을 최대 3개 */
-/* 칸 안의 일정 줄 */
+/* 칸 안의 일정 줄.
+   좌우로 칸 안쪽 여백만큼 넓혀, 여러 날 막대가 날짜 사이에서 끊겨 보이지 않게 한다
+   (칸 padding 3px + 격자 gap 2px → 넓히면 이음매가 2px 만 남는다) */
 .cal-cell-list {
   display: flex;
   flex-direction: column;
   gap: 1px;
   min-width: 0;
+  margin: 0 -3px;
 }
 
 /* 배경을 깔면 칸 hover·선택 배경과 색이 겹친다 — 아이콘 색만으로 종류를 구분한다 */
@@ -972,10 +975,34 @@ body {
   align-items: center;
   gap: 3px;
   min-width: 0;
-  padding: 0 2px;
+  height: 13px;
+  padding: 0 3px 0 5px;
+  border-radius: 3px;
   font-family: var(--font-ui);
   font-size: 9.5px;
   line-height: 1.4;
+}
+
+/* 여러 날 일정은 옅은 막대로 — 색은 종류(currentColor)에서 가져온다 */
+.cal-bar {
+  background: color-mix(in srgb, currentColor 20%, transparent);
+}
+
+/* 앞·뒤 날로 이어지는 조각은 그 쪽 모서리를 각지게 해 한 줄로 읽히게 */
+.cal-bar.cont {
+  padding-left: 3px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.cal-bar.open {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+/* lane 을 비워 두는 자리 — 막대 높이를 날마다 맞추기 위한 빈 줄 */
+.cal-chip-gap {
+  visibility: hidden;
 }
 
 /* 글자는 항상 읽히는 색으로 — 종류 색은 아이콘이 맡는다 (9.5px 컬러 텍스트는 안 읽힌다) */
@@ -1001,8 +1028,11 @@ body {
   opacity: 0.45;
 }
 
+/* 남은 개수는 줄 하나를 더 먹지 않게 칸 오른쪽 아래 구석에 */
 .cal-chip-more {
-  padding-left: 3px;
+  position: absolute;
+  right: 3px;
+  bottom: 1px;
   font-family: var(--font-mono);
   font-size: 8.5px;
   color: var(--faint);
@@ -1011,6 +1041,135 @@ body {
 .cal-cell.picked {
   background: var(--panel-2);
   box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+/* 끌어서 고르는 중인 구간 */
+.cal-days {
+  user-select: none;
+}
+
+.cal-cell.in-range {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: inset 0 0 0 1px var(--accent-line);
+}
+
+/* ── 한 줄 입력 (일정 적기) ──
+   할 일·메모·알람과 같은 방식으로 일정도 한 줄로 적는다. 여기만 폼이면 손이 어긋난다. */
+.cal-compose {
+  margin: 12px 0 2px;
+}
+
+.cal-compose-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  background: var(--field-2);
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+}
+
+.cal-compose-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.cal-compose-input::placeholder {
+  color: var(--faint);
+}
+
+.cal-compose-hint {
+  margin: 5px 3px 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--faint);
+}
+
+.cal-compose-hint b {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+/* 저장하기 전에 '이렇게 읽었어요'를 그대로 보여주는 줄 — 한 줄 입력의 안전장치 */
+.cal-preview {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 7px 3px 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink);
+}
+
+.cal-preview-yearly {
+  color: var(--accent);
+}
+
+.cal-preview-kind,
+.cal-preview-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  background: none;
+  border: 1px solid var(--line-2);
+  border-radius: 20px;
+  color: var(--soft);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.cal-preview-kind:hover,
+.cal-preview-toggle:hover {
+  border-color: var(--line-3);
+  color: var(--ink);
+}
+
+.cal-preview-toggle.on {
+  color: var(--accent);
+  border-color: var(--accent-line);
+  background: var(--accent-bg);
+}
+
+.cal-preview-caret {
+  color: var(--faint);
+  font-size: 8px;
+}
+
+.cal-preview-gap {
+  flex: 1;
+}
+
+.cal-preview-more,
+.cal-preview-save {
+  background: none;
+  border: none;
+  padding: 2px 4px;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+
+.cal-preview-more:hover,
+.cal-preview-save:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.cal-preview-save:not(:disabled) {
+  color: var(--accent);
+}
+
+.cal-preview-save:disabled {
+  cursor: default;
+}
+
+.cal-preview-kinds {
+  margin: 7px 3px 0;
 }
 
 /* ── 캘린더 탭 ── */
@@ -1126,24 +1285,6 @@ body {
   font-family: var(--font-ui);
   font-size: 12.5px;
   font-weight: 600;
-}
-
-.cal-add {
-  flex-shrink: 0;
-  background: none;
-  border: 1px dashed var(--line-2);
-  border-radius: 5px;
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  padding: 3px 9px;
-  cursor: pointer;
-}
-
-.cal-add:hover {
-  color: var(--accent);
-  border-color: var(--accent-line);
-  background: var(--accent-bg);
 }
 
 .cal-list {
@@ -1327,6 +1468,23 @@ body {
 .cal-f-time:focus {
   outline: none;
   border-color: var(--accent);
+}
+
+.cal-f-tilde {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--faint);
+  margin: 0 -3px;
+}
+
+/* 며칠짜리인지 바로 보이게 — '3박 4일' */
+.cal-f-span {
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
 }
 
 .cal-f-clear {

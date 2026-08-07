@@ -118,15 +118,131 @@ export function occurrencesOn(events: CalEvent[], dateStr: string): EventOccurre
   return occurrencesBetween(events, dateStr, dateStr);
 }
 
-/** 날짜별 회차 — 달력 셀에 제목을 한 줄씩 그리는 데 쓴다. 여러 날 일정은 걸치는 날마다 들어간다. */
-export function groupByDate(occurrences: EventOccurrence[]): Record<string, EventOccurrence[]> {
-  const map: Record<string, EventOccurrence[]> = {};
+/** 달력 한 칸의 한 줄. 여러 날 일정은 날마다 같은 `lane` 을 써서 막대처럼 이어진다. */
+export interface CellLine {
+  key: string;
+  lane: number;
+  holiday: string | null; // 공휴일이면 이름
+  occurrence: EventOccurrence | null;
+  span: boolean; // 여러 날 일정인지
+  head: boolean; // 막대의 왼쪽 끝 (주가 바뀌면 그 주의 첫 칸이 다시 왼쪽 끝)
+  tail: boolean; // 막대의 오른쪽 끝
+}
+
+export interface MonthLayout {
+  lines: Record<string, CellLine[]>; // 날짜 → 그릴 줄들 (lane 오름차순)
+  hidden: Record<string, number>; // 날짜 → 자리가 없어 못 그린 개수
+}
+
+/**
+ * 한 달 격자의 줄 배치.
+ * 여러 날 일정이 걸치는 모든 칸에서 **같은 높이**에 오도록 lane 을 먼저 잡는다 —
+ * 칸마다 따로 정렬하면 중간에 공휴일 하나만 껴도 막대가 어긋나 끊겨 보인다.
+ */
+export function layoutMonth(
+  days: { str: string; dow: number }[],
+  occurrences: EventOccurrence[],
+  holidays: Record<string, readonly string[]>,
+  maxLanes: number,
+): MonthLayout {
+  const empty: MonthLayout = { lines: {}, hidden: {} };
+  if (!days.length) return empty;
+
+  const index = new Map(days.map((d, i) => [d.str, i]));
+  const first = days[0].str;
+  const last = days[days.length - 1].str;
+
+  interface Item {
+    key: string;
+    from: number;
+    to: number;
+    holiday: string | null;
+    occurrence: EventOccurrence | null;
+    span: boolean;
+    sort: string;
+  }
+  const items: Item[] = [];
+
   for (const o of occurrences) {
-    for (let d = o.date; d <= o.endDate; d = addDays(d, 1)) {
-      (map[d] ??= []).push(o);
+    const from = index.get(o.date < first ? first : o.date);
+    const to = index.get(o.endDate > last ? last : o.endDate);
+    if (from === undefined || to === undefined) continue;
+    items.push({
+      key: `${o.event.id}:${o.date}`,
+      from,
+      to,
+      holiday: null,
+      occurrence: o,
+      span: o.endDate !== o.date,
+      sort: `${o.event.time ?? ''}${o.event.id}`,
+    });
+  }
+  for (const [i, d] of days.entries()) {
+    for (const name of holidays[d.str] ?? []) {
+      items.push({
+        key: `h:${d.str}:${name}`,
+        from: i,
+        to: i,
+        holiday: name,
+        occurrence: null,
+        span: false,
+        sort: name,
+      });
     }
   }
-  return map;
+
+  // 긴 막대 → 공휴일 → 하루짜리 순으로 자리를 잡는다 (막대가 위쪽 줄을 차지하게)
+  const rank = (x: Item) => (x.span ? 0 : x.holiday ? 1 : 2);
+  items.sort((a, b) => {
+    if (rank(a) !== rank(b)) return rank(a) - rank(b);
+    if (a.span && b.span) {
+      const la = a.to - a.from;
+      const lb = b.to - b.from;
+      if (la !== lb) return lb - la;
+    }
+    if (a.from !== b.from) return a.from - b.from;
+    return a.sort.localeCompare(b.sort);
+  });
+
+  const lanes: boolean[][] = [];
+  function place(from: number, to: number): number {
+    for (let l = 0; ; l += 1) {
+      const row = (lanes[l] ??= new Array(days.length).fill(false));
+      let free = true;
+      for (let i = from; i <= to; i += 1) {
+        if (row[i]) {
+          free = false;
+          break;
+        }
+      }
+      if (!free) continue;
+      for (let i = from; i <= to; i += 1) row[i] = true;
+      return l;
+    }
+  }
+
+  const out: MonthLayout = { lines: {}, hidden: {} };
+  for (const it of items) {
+    const lane = place(it.from, it.to);
+    for (let i = it.from; i <= it.to; i += 1) {
+      const day = days[i];
+      if (lane >= maxLanes) {
+        out.hidden[day.str] = (out.hidden[day.str] ?? 0) + 1;
+        continue;
+      }
+      (out.lines[day.str] ??= []).push({
+        key: it.key,
+        lane,
+        holiday: it.holiday,
+        occurrence: it.occurrence,
+        span: it.span,
+        head: i === it.from || day.dow === 0,
+        tail: i === it.to || day.dow === 6,
+      });
+    }
+  }
+  for (const arr of Object.values(out.lines)) arr.sort((a, b) => a.lane - b.lane);
+  return out;
 }
 
 /** 오늘 이후로 다가오는 회차 — 오늘 진행 중인 것도 포함한다. */
@@ -138,9 +254,33 @@ export function upcoming(
   return occurrencesBetween(events, todayStr, addDays(todayStr, days));
 }
 
-/** 남은 날짜 배지. 오늘/내일은 말로, 나머지는 D-n. */
+/**
+ * 기간 라벨 — 여행은 '3박 4일', 나머지는 '4일간'. 하루짜리면 빈 문자열.
+ * 끝나는 날이 시작일보다 앞서면(입력 중) 비워둔다.
+ */
+export function spanLabel(start: string, end?: string | null, kind?: string | null): string {
+  if (!end || end <= start) return '';
+  const nights = daysBetween(end, start);
+  return kind === 'trip' ? `${nights}박 ${nights + 1}일` : `${nights + 1}일간`;
+}
+
+/** 기간 중 며칠째인지 — '2일차'. 하루짜리거나 기간 밖이면 빈 문자열. */
+export function dayNoLabel(o: EventOccurrence, dateStr: string): string {
+  if (o.endDate === o.date) return '';
+  if (dateStr < o.date || dateStr > o.endDate) return '';
+  return `${daysBetween(dateStr, o.date) + 1}일차`;
+}
+
+/** 기간 표기 — '8/7 ~ 8/10'. 하루짜리면 빈 문자열. */
+export function rangeLabel(o: EventOccurrence): string {
+  if (o.endDate === o.date) return '';
+  const md = (s: string) => s.slice(5).replace('-', '/');
+  return `${md(o.date)} ~ ${md(o.endDate)}`;
+}
+
+/** 남은 날짜 배지. 오늘/내일은 말로, 나머지는 D-n. 진행 중인 여러 날 일정은 'N일차'. */
 export function eventDday(o: EventOccurrence, todayStr = localTodayStr()): string {
-  if (o.date <= todayStr && todayStr <= o.endDate) return '오늘';
+  if (o.date <= todayStr && todayStr <= o.endDate) return dayNoLabel(o, todayStr) || '오늘';
   const diff = daysBetween(o.date, todayStr);
   if (diff === 1) return '내일';
   if (diff > 0) return `D-${diff}`;
