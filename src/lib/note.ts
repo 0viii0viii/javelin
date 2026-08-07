@@ -70,6 +70,32 @@ export function entryText(e: NoteEntry): string {
   return fieldsOf(e).join(': ');
 }
 
+/** 여러 줄 항목인지 — 마지막 칸이 덩어리 글이다. */
+export function isMultiline(e: NoteEntry): boolean {
+  return e.m === true;
+}
+
+/** 카드처럼 좁은 자리에 넣을 때 — 줄바꿈을 공백으로 눌러 한 줄로 만든다. */
+export function flatten(v: string): string {
+  return v.replace(/\s*\n+\s*/g, ' ').trim();
+}
+
+/**
+ * 한 줄 ↔ 여러 줄 전환.
+ * 여러 줄로 갈 땐 라벨만 남기고 나머지 칸을 줄바꿈으로 이어 한 덩어리로 만들고,
+ * 한 줄로 돌아올 땐 줄바꿈을 공백으로 눌러 편다.
+ */
+export function toggleMultiline(e: NoteEntry): NoteEntry {
+  const f = fieldsOf(e);
+  if (isMultiline(e)) {
+    const flat = f.map(flatten).filter(Boolean);
+    return { ...withFields(e, flat.length ? flat : ['']), m: false };
+  }
+  const label = f.length > 1 ? f[0] : '';
+  const body = (f.length > 1 ? f.slice(1) : f).join('\n');
+  return { ...withFields(e, label ? [label, body] : [body]), m: true };
+}
+
 /**
  * 노트 하나를 글로 옮긴다 — 제목 한 줄 + 항목 한 줄씩.
  *
@@ -110,6 +136,13 @@ export function newEntry(line: string): NoteEntry {
     { id: crypto.randomUUID(), k: '', v: '', at: new Date().toISOString() },
     splitFields(line),
   );
+}
+
+/** 여러 줄 항목 하나 — 라벨(있으면)과 아직 빈 본문. */
+export function newMultilineEntry(label = ''): NoteEntry {
+  const base: NoteEntry = { id: crypto.randomUUID(), k: '', v: '', at: new Date().toISOString() };
+  const name = label.trim();
+  return { ...withFields(base, name ? [name, ''] : ['']), m: true };
 }
 
 export function isUrl(v: string): boolean {

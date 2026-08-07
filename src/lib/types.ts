@@ -39,6 +39,9 @@ export interface NoteEntry {
   k: string;
   v: string;
   at: string; // 추가 시각 ISO
+  // 마지막 칸이 여러 줄인지. 주소·계좌 안내문처럼 덩어리로 있어야 뜻이 사는 글을 위한 것.
+  // 옛 클라이언트는 이 값을 몰라도 그냥 한 줄로 보여줄 뿐이라 안전하다.
+  m?: boolean;
 }
 
 /**

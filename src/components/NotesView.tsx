@@ -16,10 +16,14 @@ import {
   entriesFromText,
   entryText,
   fieldsOf,
+  flatten,
+  isMultiline,
   isUrl,
   labelOf,
   newEntry,
+  newMultilineEntry,
   noteToText,
+  toggleMultiline,
   primaryValue,
   rawFields,
   valuesOf,
@@ -34,7 +38,8 @@ function entryMatches(e: NoteEntry, q: string): boolean {
 /** 카드에 그릴 한 줄. 라벨 줄은 복사할 값이 없다. */
 interface PreviewRow {
   key: string;
-  text: string;
+  text: string; // 카드에 보이는 글 (여러 줄은 한 줄로 눌러서)
+  raw: string; // 복사할 원래 값
   label: boolean;
 }
 
@@ -50,8 +55,11 @@ function previewRows(entries: NoteEntry[], max: number): { rows: PreviewRow[]; r
       cut += values.length;
       continue;
     }
-    if (label) rows.push({ key: `${e.id}:label`, text: label, label: true });
-    values.forEach((v, i) => rows.push({ key: `${e.id}:${i}`, text: v, label: false }));
+    if (label) rows.push({ key: `${e.id}:label`, text: label, raw: label, label: true });
+    // 카드는 한 줄짜리 자리라 줄바꿈은 눌러 보여주고, 복사는 원래 모양 그대로 한다
+    values.forEach((v, i) =>
+      rows.push({ key: `${e.id}:${i}`, text: flatten(v), raw: v, label: false }),
+    );
   }
   return { rows, rest: cut };
 }
@@ -360,7 +368,7 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
                           title="값 복사"
                           onClick={(ev) => {
                             ev.stopPropagation();
-                            void handleCopy(n, r.text);
+                            void handleCopy(n, r.raw);
                           }}
                         >
                           <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -650,6 +658,9 @@ function NoteModal({ note, onSave, onDelete, onCopy, onPeek, onReload, onNotify,
               onMove={(dir) => moveEntry(e.id, dir)}
               onCopy={onCopy}
               onFinish={() => draftRef.current?.focus()}
+              onToggleMultiline={() =>
+                commitEntries(entries.map((x) => (x.id === e.id ? toggleMultiline(x) : x)))
+              }
               onDelete={() => removeEntry(e)}
             />
           ))}
@@ -658,22 +669,40 @@ function NoteModal({ note, onSave, onDelete, onCopy, onPeek, onReload, onNotify,
           )}
         </div>
 
-        <input
-          ref={draftRef}
-          className="entry-draft"
-          value={draft}
-          placeholder="피그마:ID:PW   (콜론으로 칸 나누기 · Enter 로 추가)"
-          spellCheck={false}
-          onPaste={onDraftPaste}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+        <div className="entry-draft-row">
+          <input
+            ref={draftRef}
+            className="entry-draft"
+            value={draft}
+            placeholder="피그마:ID:PW   (콜론으로 칸 나누기 · Enter 로 추가)"
+            spellCheck={false}
+            onPaste={onDraftPaste}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addDraft();
+              }
+            }}
+            onBlur={addDraft}
+          />
+
+          {/* 적어둔 게 있으면 그걸 라벨로 삼고 본문은 비워 시작한다 */}
+          <button
+            type="button"
+            className="entry-draft-multi"
+            title="여러 줄 항목 추가"
+            // onBlur 로 draft 가 먼저 항목이 되어버리지 않게 mousedown 에서 가로챈다
+            onMouseDown={(e) => {
               e.preventDefault();
-              addDraft();
-            }
-          }}
-          onBlur={addDraft}
-        />
+              const label = draft.trim();
+              setDraft('');
+              commitEntries([...entries, newMultilineEntry(label)]);
+            }}
+          >
+            ¶ 여러 줄
+          </button>
+        </div>
 
         <TagRow
           tags={tags}
@@ -699,6 +728,7 @@ function EntryRow({
   onMove,
   onCopy,
   onFinish,
+  onToggleMultiline,
   onDelete,
 }: {
   entry: NoteEntry;
@@ -708,11 +738,13 @@ function EntryRow({
   onMove: (dir: -1 | 1) => void;
   onCopy: (value: string, label?: string) => void;
   onFinish: () => void;
+  onToggleMultiline: () => void;
   onDelete: () => void;
 }) {
   const fields = rawFields(entry);
   const label = fields.length > 1 ? fields[0].trim() : '';
   const values = valuesOf(entry);
+  const multiline = isMultiline(entry);
   const boxRef = useRef<HTMLDivElement>(null);
 
   /** 칸을 추가하고 그리로 커서를 옮긴다. 렌더 뒤에 잡아야 해서 한 틱 미룬다. */
@@ -780,17 +812,36 @@ function EntryRow({
       </div>
 
       <div className="entry-main" ref={boxRef}>
-        {fields.map((f, i) => (
-          <div key={i} className={`entry-field${i === 0 && fields.length > 1 ? ' is-label' : ''}`}>
-            <input
-              value={f}
-              placeholder={i === 0 && fields.length > 1 ? '라벨' : '내용'}
-              spellCheck={false}
-              onChange={(e) => onFields(fields.map((x, j) => (j === i ? e.target.value : x)))}
-              onKeyDown={(e) => onKeyDown(e, i)}
-            />
+        {fields.map((f, i) => {
+          const isLabel = i === 0 && fields.length > 1;
+          // 여러 줄 항목은 마지막 칸이 본문 — 그 칸만 넓은 입력으로 그린다
+          const body = multiline && !isLabel && i === fields.length - 1;
+          const set = (v: string) => onFields(fields.map((x, j) => (j === i ? v : x)));
 
-            {i > 0 && (
+          return (
+          <div
+            key={i}
+            className={`entry-field${isLabel ? ' is-label' : ''}${body ? ' is-body' : ''}`}
+          >
+            {body ? (
+              <textarea
+                value={f}
+                placeholder="여러 줄 내용"
+                spellCheck={false}
+                rows={Math.min(12, Math.max(2, f.split('\n').length))}
+                onChange={(e) => set(e.target.value)}
+              />
+            ) : (
+              <input
+                value={f}
+                placeholder={isLabel ? '라벨' : '내용'}
+                spellCheck={false}
+                onChange={(e) => set(e.target.value)}
+                onKeyDown={(e) => onKeyDown(e, i)}
+              />
+            )}
+
+            {i > 0 && !body && (
               <button
                 type="button"
                 className="act entry-merge"
@@ -815,7 +866,7 @@ function EntryRow({
             )}
 
             {/* 라벨은 복사할 값이 아니다 */}
-            {!(i === 0 && fields.length > 1) && f.trim() && (
+            {!isLabel && f.trim() && (
               <button
                 type="button"
                 className="act entry-copy"
@@ -830,16 +881,30 @@ function EntryRow({
               </button>
             )}
           </div>
-        ))}
+          );
+        })}
 
-        <button type="button" className="entry-add-field" onClick={addField}>
-          ＋ 칸 <span className="entry-add-hint">(마지막 칸에서 Tab)</span>
-        </button>
+        {/* 여러 줄 항목엔 칸을 더 붙이지 않는다 — 본문 하나로 쓰는 게 요점이다 */}
+        {!multiline && (
+          <button type="button" className="entry-add-field" onClick={addField}>
+            ＋ 칸 <span className="entry-add-hint">(마지막 칸에서 Tab)</span>
+          </button>
+        )}
       </div>
 
       <span className="entry-at" title={new Date(entry.at).toLocaleString('ko-KR')}>
         {relativeTime(entry.at)}
       </span>
+
+      <button
+        type="button"
+        className={`act entry-multi${multiline ? ' on' : ''}`}
+        title={multiline ? '한 줄로 펴기' : '여러 줄로 바꾸기'}
+        aria-label={multiline ? '한 줄로 펴기' : '여러 줄로 바꾸기'}
+        onClick={onToggleMultiline}
+      >
+        ¶
+      </button>
 
       {/* 칸이 여럿일 때만 — 하나뿐이면 칸 복사와 같은 짓이다 */}
       {values.length > 1 && (

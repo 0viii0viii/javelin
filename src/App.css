@@ -2664,6 +2664,84 @@ body {
   color: var(--soft);
 }
 
+/* 여러 줄 본문 — 덩어리로 있어야 뜻이 사는 글(주소·안내문)을 담는 칸 */
+.entry-field.is-body {
+  align-items: flex-start;
+}
+
+.entry-field textarea {
+  flex: 1;
+  min-width: 0;
+  resize: vertical;
+  border: none;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--accent);
+  padding: 2px 0;
+}
+
+.entry-field textarea:focus {
+  outline: none;
+}
+
+.entry-field textarea::placeholder {
+  color: var(--faint);
+}
+
+/* 한 줄 ↔ 여러 줄 */
+.entry-multi {
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0;
+}
+
+.entry-row:hover .entry-multi,
+.entry-row:focus-within .entry-multi {
+  opacity: 0.45;
+}
+
+.entry-multi:hover {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.entry-multi.on {
+  opacity: 0.9;
+  color: var(--accent);
+}
+
+.entry-draft-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.entry-draft-row .entry-draft {
+  flex: 1;
+  min-width: 0;
+}
+
+.entry-draft-multi {
+  flex-shrink: 0;
+  background: none;
+  border: 1px solid var(--line-2);
+  border-radius: 3px;
+  padding: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--faint);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.entry-draft-multi:hover {
+  color: var(--accent);
+  border-color: var(--accent-line);
+}
+
 .entry-field input::placeholder,
 .entry-draft::placeholder,
 .tag-input::placeholder {
