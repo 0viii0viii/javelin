@@ -154,9 +154,10 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
     if (id) setOpenId(id);
   }
 
+  // 여는 것만으로는 '썼다'로 치지 않는다 — 찾다가 잘못 연 노트가 맨 위로 올라오면
+  // 목록 배치가 매번 달라져서 어디 있었는지 기억할 수가 없다. 복사했을 때만 올린다.
   function handleOpen(id: string) {
     setOpenId(id);
-    void touch(id);
   }
 
   function handleDelete(note: Note) {

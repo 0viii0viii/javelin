@@ -7,13 +7,22 @@ function normalize(n: Note): Note {
   return { ...n, entries: n.entries ?? [], tags: n.tags ?? [], pinned: n.pinned ?? false };
 }
 
-/** 정렬 기준: 고정 먼저 → 마지막으로 쓴 시각(없으면 수정 시각) 최신순. */
+/**
+ * 정렬 기준: 고정 먼저 → 마지막으로 손댄 시각 최신순.
+ *
+ * '쓴 시각(used_at)'과 '고친 시각(updated_at)' 중 늦은 쪽을 쓴다.
+ * used_at 만 보면 예전에 한 번 복사한 뒤로 계속 고쳐 쓰는 노트가 아래에 눌려 있고,
+ * updated_at 만 보면 읽기만 하는 노트(토큰 같은 것)가 밀려난다.
+ */
+function lastTouched(n: Note): string {
+  const used = n.used_at ?? '';
+  return used > n.updated_at ? used : n.updated_at;
+}
+
 function sortNotes(list: Note[]): Note[] {
   return [...list].sort((a, b) => {
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    const at = a.used_at ?? a.updated_at;
-    const bt = b.used_at ?? b.updated_at;
-    return bt.localeCompare(at);
+    return lastTouched(b).localeCompare(lastTouched(a));
   });
 }
 
