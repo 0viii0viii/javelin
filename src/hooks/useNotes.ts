@@ -51,6 +51,8 @@ export function useNotes(userId: string | undefined, category: Category) {
   // 목록/휴지통 사이를 옮길 때 상대 목록을 봐야 해서 최신 값을 들고 있는다.
   const notesRef = useRef<Note[]>([]);
   const trashRef = useRef<Note[]>([]);
+  // 반대 공간 노트 — 검색이 빈손일 때만 들춰본다
+  const otherCache = useRef<{ category: Category; notes: Note[] } | null>(null);
   notesRef.current = notes;
   trashRef.current = trash;
 
@@ -209,6 +211,23 @@ export function useNotes(userId: string | undefined, category: Category) {
   }, [write, category]);
 
   /**
+   * 반대 공간의 노트를 읽어둔다 — '어디 넣었더라' 를 막다른 길로 두지 않으려고.
+   * 공간을 옮기지 않고 건수만 세어 보는 용도라 한 번 읽고 들고 있는다.
+   */
+  const loadOther = useCallback(async (): Promise<Note[]> => {
+    const other: Category = category === 'work' ? 'life' : 'work';
+    if (otherCache.current?.category === other) return otherCache.current.notes;
+    const { data } = await supabase
+      .from('notes')
+      .select('*')
+      .eq('category', other)
+      .is('deleted_at', null);
+    const list = ((data ?? []) as Note[]).map(normalize);
+    otherCache.current = { category: other, notes: list };
+    return list;
+  }, [category]);
+
+  /**
    * 노트 하나의 서버 수정 시각만 살짝 확인한다.
    * 펼쳐놓은 노트가 그 사이 다른 기기에서 바뀌었는지 보려는 것이라 값 전체는 받지 않는다.
    */
@@ -253,6 +272,7 @@ export function useNotes(userId: string | undefined, category: Category) {
     purge,
     emptyTrash,
     retagAll,
+    loadOther,
     peekUpdatedAt,
     reloadNote,
     refetch,

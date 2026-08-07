@@ -238,7 +238,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       {error && <p className="msg error">{error}</p>}
 
       {view === 'notes' ? (
-        <NotesView userId={user.id} category={context} />
+        <NotesView userId={user.id} category={context} setCategory={setContext} />
       ) : view === 'calendar' ? (
         <CalendarView userId={user.id} />
       ) : (

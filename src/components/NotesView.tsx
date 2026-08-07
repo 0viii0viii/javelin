@@ -173,7 +173,16 @@ interface Toast {
 /** 머리말에 바로 내놓는 태그 수. 나머지는 접어둔다. */
 const TAG_LIMIT = 8;
 
-export function NotesView({ userId, category }: { userId: string; category: Category }) {
+export function NotesView({
+  userId,
+  category,
+  setCategory,
+}: {
+  userId: string;
+  category: Category;
+  setCategory: (c: Category) => void;
+}) {
+  const other: Category = category === 'work' ? 'life' : 'work';
   const {
     notes,
     trash,
@@ -188,6 +197,7 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
     purge,
     emptyTrash,
     retagAll,
+    loadOther,
     peekUpdatedAt,
     reloadNote,
     refetch,
@@ -202,6 +212,10 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
   const [toasts, setToasts] = useState<Toast[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const keepQuery = useRef(false); // 공간을 옮겨도 검색어를 지우지 않을 차례인지
+
+  // 반대 공간에 몇 개나 걸리는지 — 지금 공간에서 빈손일 때만 세어 본다
+  const [otherHits, setOtherHits] = useState(0);
 
   const closeTrash = useCallback(() => setTrashOpen(false), []);
   const closeTagPanel = useCallback(() => setTagPanel(false), []);
@@ -216,8 +230,17 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
   // 노트를 펼쳐놓은 동안은 끈다 — 적는 중에 내용이 갈아끼워지면 커서와 입력이 튄다.
   useWindowFocus(() => void refetch(), !openId);
 
-  // 공간(업무/일상)을 옮기면 검색·태그 필터는 초기화
+  // 공간(업무/일상)을 옮기면 검색·태그 필터는 초기화.
+  // 단, '반대 공간에 있어요' 를 눌러 건너온 것이면 찾던 말은 그대로 둔다 —
+  // 찾으라고 보내놓고 검색어를 지워버리면 다시 치게 만드는 셈이다.
   useEffect(() => {
+    if (keepQuery.current) {
+      keepQuery.current = false;
+      setActiveTag(null);
+      setOpenId(null);
+      setCursor(0);
+      return;
+    }
     setQuery('');
     setActiveTag(null);
     setOpenId(null);
@@ -263,6 +286,24 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
   useEffect(() => {
     setCursor((c) => Math.min(c, Math.max(0, filtered.length - 1)));
   }, [filtered.length]);
+
+  // 여기서 못 찾았을 때만 반대 공간을 들춰본다. 타이핑 도중에 계속 읽지 않게 조금 미룬다.
+  useEffect(() => {
+    if (!q || filtered.length > 0) {
+      setOtherHits(0);
+      return;
+    }
+    let alive = true;
+    const t = setTimeout(() => {
+      void loadOther().then((list) => {
+        if (alive) setOtherHits(list.filter((n) => noteMatches(n, q)).length);
+      });
+    }, 250);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [q, filtered.length, loadOther]);
 
   const openNote = openId ? notes.find((n) => n.id === openId) : undefined;
 
@@ -508,6 +549,20 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
       {!loading && filtered.length === 0 && (
         <p className="note-empty">
           {notes.length === 0 ? '두고두고 볼 것들을 붙여두는 곳' : '검색 결과가 없어요'}
+
+          {/* 공간을 나눠둔 탓에 '없다' 가 사실이 아닐 수 있다 — 막다른 길로 두지 않는다 */}
+          {otherHits > 0 && (
+            <button
+              type="button"
+              className="note-elsewhere"
+              onClick={() => {
+                keepQuery.current = true;
+                setCategory(other);
+              }}
+            >
+              {CONTEXT_LABEL[other]}에 {otherHits}개 있어요 →
+            </button>
+          )}
         </p>
       )}
 

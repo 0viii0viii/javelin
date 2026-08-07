@@ -2536,10 +2536,31 @@ body {
 }
 
 .note-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
   font-family: var(--font-mono);
   color: var(--faint);
   font-size: 12.5px;
   padding: 26px 0;
+}
+
+/* 반대 공간에 있어요 */
+.note-elsewhere {
+  background: none;
+  border: 1px solid var(--accent-line);
+  border-radius: 4px;
+  padding: 4px 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--accent);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.note-elsewhere:hover {
+  background: var(--accent-bg);
 }
 
 /* 펼침 모달 */
