@@ -397,6 +397,7 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
           onCopy={(value, label) => void handleCopy(openNote, value, label)}
           onPeek={peekUpdatedAt}
           onReload={reloadNote}
+          onNotify={notify}
           onClose={() => {
             // 아무것도 안 적은 빈 노트는 남기지 않는다
             const n = openNote;
@@ -454,10 +455,11 @@ interface ModalProps {
   onCopy: (value: string, label?: string) => void;
   onPeek: (id: string) => Promise<string | undefined>;
   onReload: (id: string) => Promise<Note | undefined>;
+  onNotify: (text: string, undo?: () => void) => void;
   onClose: () => void;
 }
 
-function NoteModal({ note, onSave, onDelete, onCopy, onPeek, onReload, onClose }: ModalProps) {
+function NoteModal({ note, onSave, onDelete, onCopy, onPeek, onReload, onNotify, onClose }: ModalProps) {
   const [title, setTitle] = useState(note.title);
   const [tags, setTags] = useState<string[]>(note.tags ?? []);
   const [entries, setEntries] = useState<NoteEntry[]>(note.entries ?? []);
@@ -550,6 +552,16 @@ function NoteModal({ note, onSave, onDelete, onCopy, onPeek, onReload, onClose }
     commitEntries([...entries, ...added]);
   }
 
+  /**
+   * 항목 삭제 — 카드 삭제처럼 되돌릴 수 있게 한다.
+   * 여기만 즉시 소멸이면, 비밀번호 한 줄을 잘못 지웠을 때 손쓸 방법이 없다.
+   */
+  function removeEntry(e: NoteEntry) {
+    const before = entries;
+    commitEntries(entries.filter((x) => x.id !== e.id));
+    onNotify(`'${fieldsOf(e).join(': ') || '빈 항목'}' 지움`, () => commitEntries(before));
+  }
+
   /** 항목 순서 이동 (↑↓ 버튼). */
   function moveEntry(id: string, dir: -1 | 1) {
     const i = entries.findIndex((e) => e.id === id);
@@ -619,7 +631,7 @@ function NoteModal({ note, onSave, onDelete, onCopy, onPeek, onReload, onClose }
               onMove={(dir) => moveEntry(e.id, dir)}
               onCopy={onCopy}
               onFinish={() => draftRef.current?.focus()}
-              onDelete={() => commitEntries(entries.filter((x) => x.id !== e.id))}
+              onDelete={() => removeEntry(e)}
             />
           ))}
           {entries.length === 0 && (
