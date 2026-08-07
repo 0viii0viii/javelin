@@ -2157,50 +2157,131 @@ body {
 }
 
 /* ===================== 메모 ===================== */
+/* 머리말 한 줄 — 공간 · 검색 · (거르는 중인 태그) · ⋯ */
 .notes-top {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 8px;
+  margin-bottom: 2px;
 }
 
 .notes-space {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
+  flex-shrink: 0;
   margin: 0;
   font-size: 12.5px;
   font-weight: 600;
 }
 
-/* 단축키 안내 여닫기 */
-.keys-open {
-  margin-left: auto;
+.tag-chip.on-top {
+  flex-shrink: 0;
+}
+
+/* 좁은 화면에서는 검색을 아랫줄로 내린다 — 한 줄에 다 밀어 넣으면 다 좁아진다 */
+@media (max-width: 520px) {
+  .notes-top {
+    flex-wrap: wrap;
+  }
+
+  .notes-top .notes-search {
+    order: 3;
+    flex: 1 1 100%;
+  }
+}
+
+/* 머리말 끝의 ⋯ — 가끔 쓰는 것(태그·휴지통·단축키)을 여기 모은다 */
+.note-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.note-menu-btn {
+  display: grid;
+  place-content: center;
+  width: 26px;
+  height: 26px;
   background: none;
-  border: none;
-  padding: 2px 0;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-size: 15px;
+  line-height: 1;
   color: var(--faint);
   cursor: pointer;
-  transition: color 0.15s ease;
+  transition: color 0.15s ease, border-color 0.15s ease;
 }
 
-.keys-open:hover,
-.keys-open.on {
+.note-menu-btn:hover,
+.note-menu-btn.on {
   color: var(--ink);
+  border-color: var(--line-2);
 }
 
-/* 단축키 안내가 있으면 휴지통은 그 옆에 붙는다 */
-.keys-open ~ .trash-open {
-  margin-left: 0;
+.note-menu-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 30;
+  width: 236px;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  box-shadow: var(--shadow-pop);
+}
+
+.menu-head {
+  margin: 2px 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.05em;
+  color: var(--faint);
+}
+
+/* 태그가 많아도 머리말을 밀지 않는다 — 여기서 스크롤한다 */
+.menu-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 132px;
+  overflow-y: auto;
+  margin-bottom: 6px;
+}
+
+.menu-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 6px;
+  background: none;
+  border: none;
+  border-radius: 4px;
+  text-align: left;
+  font-family: var(--font-ui);
+  font-size: 12px;
+  color: var(--soft);
+  cursor: pointer;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+
+.menu-line:hover {
+  color: var(--ink);
+  background: var(--panel-2);
+}
+
+.menu-n {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--faint);
 }
 
 .keys-panel {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
-  margin-bottom: 10px;
+  margin-top: 10px;
   padding: 8px 10px;
   border: 1px solid var(--line);
   border-radius: 5px;
@@ -2225,26 +2306,6 @@ body {
   padding: 1px 5px;
 }
 
-/* 휴지통 열기 — 지운 게 있을 때만 나오므로 눈에 크게 띌 필요는 없다 */
-.trash-open {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  background: none;
-  border: none;
-  padding: 2px 0;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--faint);
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.trash-open:hover {
-  color: var(--ink);
-}
-
 .notes-space.ctx-work {
   color: var(--work);
 }
@@ -2261,14 +2322,15 @@ body {
 }
 
 .notes-search {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   background: var(--field);
   border: 1px solid var(--line);
   border-radius: 6px;
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--ink);
-  padding: 8px 10px;
+  padding: 6px 10px;
 }
 
 .notes-search::placeholder {
@@ -2278,13 +2340,6 @@ body {
 .notes-search:focus {
   outline: none;
   border-color: var(--line-2);
-}
-
-.tagbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-top: 11px;
 }
 
 .tag-chip {
@@ -2308,22 +2363,6 @@ body {
   color: var(--accent);
   border-color: var(--accent-line);
   background: var(--accent-bg);
-}
-
-/* 접기·펼치기와 태그 정리 — 태그 자체가 아니니 테두리 없이 */
-.tag-more {
-  background: none;
-  border: none;
-  padding: 2px 4px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  color: var(--faint);
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.tag-more:hover {
-  color: var(--ink);
 }
 
 .tag-name {

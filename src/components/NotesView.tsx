@@ -173,9 +173,6 @@ interface Toast {
   undo?: () => void;
 }
 
-/** 머리말에 바로 내놓는 태그 수. 나머지는 접어둔다. */
-const TAG_LIMIT = 8;
-
 /**
  * 목록에서 쓰는 손놀림.
  * 만들어만 두고 아무 데도 안 적어놨더니, 단일 글자키라 우연히 눌러 발견될 일도 없었다.
@@ -223,7 +220,6 @@ export function NotesView({
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
-  const [tagsOpen, setTagsOpen] = useState(false); // 태그를 다 펼쳤는지
   const [tagPanel, setTagPanel] = useState(false);
   const [keysOpen, setKeysOpen] = useState(false);
   const [cursor, setCursor] = useState(0); // 키보드로 고른 카드
@@ -274,7 +270,6 @@ export function NotesView({
     setOpenId(null);
     setTrashOpen(false);
     setTagPanel(false);
-    setTagsOpen(false);
     setCursor(0);
   }, [category]);
 
@@ -421,31 +416,54 @@ export function NotesView({
         ))}
       </datalist>
 
+      {/* 머리말은 한 줄로 — 예전엔 공간·단축키·휴지통·검색·태그바가 층층이 쌓여
+          정작 메모가 화면 아래로 밀렸다. 가끔 쓰는 것들은 ⋯ 뒤로 넣는다. */}
       <div className="notes-top">
         <p className={`notes-space ctx-${category}`}>
           <span className="ctx-dot" />
           {CONTEXT_LABEL[category]} 메모
         </p>
 
-        <button
-          type="button"
-          className={`keys-open${keysOpen ? ' on' : ''}`}
-          aria-expanded={keysOpen}
-          title="단축키"
-          onClick={() => setKeysOpen((v) => !v)}
-        >
-          단축키
-        </button>
+        <input
+          ref={searchRef}
+          type="search"
+          className="notes-search"
+          placeholder="검색 (제목·태그·라벨·값)"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && filtered[0]) handleOpen(filtered[0].id);
+            if (e.key === 'Escape') setQuery('');
+            if (e.key === 'ArrowDown') {
+              e.preventDefault();
+              setCursor(0);
+              listRef.current?.focus();
+            }
+          }}
+          spellCheck={false}
+        />
 
-        {/* 지운 게 있을 때만 나온다 — 휴지통은 지우고 나서야 찾게 되는 곳이다 */}
-        {trash.length > 0 && (
-          <button type="button" className="trash-open" onClick={() => setTrashOpen(true)}>
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-            </svg>
-            휴지통 {trash.length}
+        {/* 거르는 중이라는 건 늘 보여야 한다 — 메뉴 안에 숨기면 '왜 비었지' 가 된다 */}
+        {activeTag && (
+          <button
+            type="button"
+            className="tag-chip active on-top"
+            title="이 태그 필터 풀기"
+            onClick={() => setActiveTag(null)}
+          >
+            #{activeTag} ×
           </button>
         )}
+
+        <NoteMenu
+          tags={allTags}
+          activeTag={activeTag}
+          trashCount={trash.length}
+          onTag={setActiveTag}
+          onManageTags={() => setTagPanel(true)}
+          onTrash={() => setTrashOpen(true)}
+          onKeys={() => setKeysOpen((v) => !v)}
+        />
       </div>
 
       {keysOpen && (
@@ -455,51 +473,6 @@ export function NotesView({
               <kbd>{k}</kbd> {what}
             </span>
           ))}
-        </div>
-      )}
-
-      <input
-        ref={searchRef}
-        type="search"
-        className="notes-search"
-        placeholder="검색 (제목·태그·키·값)"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && filtered[0]) handleOpen(filtered[0].id);
-          if (e.key === 'Escape') setQuery('');
-          if (e.key === 'ArrowDown') {
-            e.preventDefault();
-            setCursor(0);
-            listRef.current?.focus();
-          }
-        }}
-        spellCheck={false}
-      />
-
-      {allTags.length > 0 && (
-        <div className="tagbar">
-          {(tagsOpen ? allTags : allTags.slice(0, TAG_LIMIT)).map(({ tag, n }) => (
-            <button
-              key={tag}
-              type="button"
-              className={`tag-chip${activeTag === tag ? ' active' : ''}`}
-              title={`메모 ${n}개`}
-              onClick={() => setActiveTag((cur) => (cur === tag ? null : tag))}
-            >
-              #{tag}
-            </button>
-          ))}
-
-          {allTags.length > TAG_LIMIT && (
-            <button type="button" className="tag-more" onClick={() => setTagsOpen((v) => !v)}>
-              {tagsOpen ? '접기' : `＋${allTags.length - TAG_LIMIT}`}
-            </button>
-          )}
-
-          <button type="button" className="tag-more" onClick={() => setTagPanel(true)}>
-            태그 정리
-          </button>
         </div>
       )}
 
@@ -1200,6 +1173,107 @@ function EntryRow({
       <button type="button" className="act entry-del" aria-label="항목 삭제" onClick={onDelete}>
         ×
       </button>
+    </div>
+  );
+}
+
+/**
+ * 머리말 오른쪽 끝의 ⋯ — 가끔 쓰는 것들을 모아둔다.
+ *
+ * 태그 고르기·태그 정리·휴지통·단축키가 전부 머리말에 펼쳐져 있었더니
+ * 메모를 보러 온 화면인데 메모가 한참 아래에서 시작했다.
+ */
+function NoteMenu({
+  tags,
+  activeTag,
+  trashCount,
+  onTag,
+  onManageTags,
+  onTrash,
+  onKeys,
+}: {
+  tags: { tag: string; n: number }[];
+  activeTag: string | null;
+  trashCount: number;
+  onTag: (tag: string | null) => void;
+  onManageTags: () => void;
+  onTrash: () => void;
+  onKeys: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
+
+  /** 고르고 나면 닫는다 — 메뉴가 열린 채로 남으면 결과를 못 본다. */
+  function pick(run: () => void) {
+    run();
+    setOpen(false);
+  }
+
+  return (
+    <div className="note-menu" ref={wrapRef}>
+      <button
+        type="button"
+        className={`note-menu-btn${open ? ' on' : ''}`}
+        aria-label="더 보기"
+        aria-expanded={open}
+        title="태그 · 휴지통 · 단축키"
+        onClick={() => setOpen((v) => !v)}
+      >
+        ⋯
+      </button>
+
+      {open && (
+        <div className="note-menu-pop" role="dialog" aria-label="메모 메뉴">
+          {tags.length > 0 && (
+            <>
+              <p className="menu-head">태그로 거르기</p>
+              <div className="menu-tags">
+                {tags.map(({ tag, n }) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    className={`tag-chip${activeTag === tag ? ' active' : ''}`}
+                    title={`메모 ${n}개`}
+                    onClick={() => pick(() => onTag(activeTag === tag ? null : tag))}
+                  >
+                    #{tag}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="menu-line" onClick={() => pick(onManageTags)}>
+                태그 정리
+              </button>
+            </>
+          )}
+
+          {/* 지운 게 있을 때만 — 휴지통은 지우고 나서야 찾게 되는 곳이다 */}
+          {trashCount > 0 && (
+            <button type="button" className="menu-line" onClick={() => pick(onTrash)}>
+              휴지통 <span className="menu-n">{trashCount}</span>
+            </button>
+          )}
+
+          <button type="button" className="menu-line" onClick={() => pick(onKeys)}>
+            단축키
+          </button>
+        </div>
+      )}
     </div>
   );
 }
