@@ -8,6 +8,8 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
+import { listen } from '@tauri-apps/api/event';
+import { isTauri } from '../lib/platform';
 import { useNotes } from '../hooks/useNotes';
 import { useWindowFocus } from '../hooks/useWindowFocus';
 import { relativeTime } from '../lib/date';
@@ -241,6 +243,16 @@ export function NotesView({
     setToasts((prev) => [...prev, { id, text, undo }]);
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), undo ? 6000 : 1800);
   }, []);
+
+  // 빠른 추가 창에서 메모가 들어오면 바로 반영 (창을 나란히 띄워둔 경우)
+  useEffect(() => {
+    if (!isTauri) return;
+    let unlisten: (() => void) | undefined;
+    void listen('note-added', () => void refetch()).then((fn) => {
+      unlisten = fn;
+    });
+    return () => unlisten?.();
+  }, [refetch]);
 
   // 다른 기기에서 적은 메모를 창으로 돌아올 때 받아온다.
   // 노트를 펼쳐놓은 동안은 끈다 — 적는 중에 내용이 갈아끼워지면 커서와 입력이 튄다.
