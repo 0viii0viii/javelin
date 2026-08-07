@@ -1,10 +1,19 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { useNotes } from '../hooks/useNotes';
 import { useWindowFocus } from '../hooks/useWindowFocus';
 import { relativeTime } from '../lib/date';
 import { CONTEXT_LABEL } from '../lib/category';
 import {
+  entriesFromText,
   entryText,
   fieldsOf,
   isUrl,
@@ -443,6 +452,22 @@ function NoteModal({ note, onSave, onDelete, onCopy, onClose }: ModalProps) {
     commitEntries([...entries, newEntry(line)]);
   }
 
+  /**
+   * 여러 줄을 붙여넣으면 줄마다 항목을 만든다.
+   * 한 줄짜리는 그냥 입력칸에 들어가게 둔다(적다 말고 붙일 수도 있으니).
+   */
+  function onDraftPaste(e: ClipboardEvent<HTMLInputElement>) {
+    const text = e.clipboardData.getData('text');
+    if (!/\r?\n/.test(text.trim())) return;
+    e.preventDefault();
+    // 적다 만 게 있으면 첫 줄에 이어붙인다
+    const merged = draft.trim() ? `${draft.trim()} ${text.trimStart()}` : text;
+    const added = entriesFromText(merged);
+    if (!added.length) return;
+    setDraft('');
+    commitEntries([...entries, ...added]);
+  }
+
   /** 항목 순서 이동 (↑↓ 버튼). */
   function moveEntry(id: string, dir: -1 | 1) {
     const i = entries.findIndex((e) => e.id === id);
@@ -508,6 +533,7 @@ function NoteModal({ note, onSave, onDelete, onCopy, onClose }: ModalProps) {
           value={draft}
           placeholder="피그마:ID:PW   (콜론으로 칸 나누기 · Enter 로 추가)"
           spellCheck={false}
+          onPaste={onDraftPaste}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {

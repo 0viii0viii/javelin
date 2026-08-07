@@ -81,6 +81,19 @@ export function withFields(e: NoteEntry, f: string[]): NoteEntry {
   };
 }
 
+/**
+ * 붙여넣은 덩어리를 항목 여러 개로 가른다 — 줄 하나가 항목 하나.
+ * 계정 정보는 거의 늘 여러 줄로 오는데, 한 줄 입력칸에 붙이면 줄바꿈이 사라져
+ * 전부 한 덩어리로 뭉쳐버린다. 빈 줄은 버린다.
+ */
+export function entriesFromText(text: string): NoteEntry[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean)
+    .map(newEntry);
+}
+
 export function newEntry(line: string): NoteEntry {
   return withFields(
     { id: crypto.randomUUID(), k: '', v: '', at: new Date().toISOString() },
