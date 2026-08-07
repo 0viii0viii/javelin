@@ -47,16 +47,32 @@ interface PreviewRow {
   secret: boolean; // 가린 값 — 툴팁으로도 흘리면 안 된다
 }
 
-/** 카드에 보여줄 줄 목록 — 라벨을 값 위에 따로 놓아 값이 카드 폭을 다 쓰게 한다. */
-function previewRows(entries: NoteEntry[], max: number): { rows: PreviewRow[]; rest: number } {
+/** 못 담은 항목을 부르는 이름 — 값은 흘리지 않고 뭐가 더 있는지만 알려준다. */
+function entryName(e: NoteEntry): string {
+  const label = labelOf(e);
+  if (label) return label;
+  if (isSecret(e)) return '가려둔 값';
+  return flatten(valuesOf(e)[0] ?? '');
+}
+
+/**
+ * 카드에 보여줄 줄 목록 — 라벨을 값 위에 따로 놓아 값이 카드 폭을 다 쓰게 한다.
+ *
+ * 자리가 모자라면 거기서 멈춘다. 예전엔 안 맞는 항목을 건너뛰고 뒤엣것을 계속
+ * 담았는데, 그러면 카드에 적힌 순서가 노트 안 순서와 달라진다.
+ */
+function previewRows(
+  entries: NoteEntry[],
+  max: number,
+): { rows: PreviewRow[]; hidden: string[] } {
   const rows: PreviewRow[] = [];
-  let cut = 0;
+  const hidden: string[] = [];
   for (const e of entries) {
     const label = labelOf(e);
     const values = valuesOf(e);
     const need = (label ? 1 : 0) + values.length;
-    if (rows.length + need > max) {
-      cut += values.length;
+    if (hidden.length || rows.length + need > max) {
+      hidden.push(entryName(e));
       continue;
     }
     if (label)
@@ -73,7 +89,7 @@ function previewRows(entries: NoteEntry[], max: number): { rows: PreviewRow[]; r
       }),
     );
   }
-  return { rows, rest: cut };
+  return { rows, hidden: hidden.filter(Boolean) };
 }
 
 /** 제목·태그·항목(키·값) 전체에서 검색. */
@@ -349,7 +365,7 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
         {filtered.map((n, i) => {
           // 검색 중이면 '걸린 항목'을 우선해서 보여준다
           const hits = q ? n.entries.filter((e) => entryMatches(e, q)) : [];
-          const { rows, rest } = previewRows(hits.length ? hits : n.entries, 5);
+          const { rows, hidden } = previewRows(hits.length ? hits : n.entries, 5);
 
           return (
             <div
@@ -421,7 +437,12 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
                       </div>
                     ),
                   )}
-                  {rest > 0 && <span className="postit-more">＋{rest}</span>}
+                  {/* 무엇이 더 있는지 이름으로 알려준다 — 숫자만 있으면 열어봐야 안다 */}
+                  {hidden.length > 0 && (
+                    <span className="postit-more" title={hidden.join(', ')}>
+                      ＋{hidden.length} · {hidden.join(', ')}
+                    </span>
+                  )}
                 </div>
               )}
 

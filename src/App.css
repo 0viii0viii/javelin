@@ -2468,9 +2468,13 @@ body {
 }
 
 .postit-more {
+  margin-top: 1px;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   color: var(--faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .postit-tags {
