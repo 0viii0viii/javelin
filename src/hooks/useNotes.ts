@@ -174,6 +174,32 @@ export function useNotes(userId: string | undefined, category: Category) {
     [write],
   );
 
+  /**
+   * 태그 이름 바꾸기 / 떼기 — `to` 가 비면 뗀다.
+   *
+   * 태그를 손볼 길이 노트마다 하나씩 지우는 것뿐이라, 오타 하나를 고치려면
+   * 붙은 노트를 다 찾아다녀야 했다. 지금 공간의 노트만 손댄다(태그바가 보여주는 범위).
+   */
+  const retagAll = useCallback(
+    async (from: string, to: string) => {
+      const name = to.trim().replace(/^#/, '');
+      if (name === from) return;
+      const hit = notesRef.current.filter((n) => n.tags.includes(from));
+      if (!hit.length) return;
+      const next = hit.map((n) => ({
+        id: n.id,
+        // 바꾼 이름이 이미 붙어 있을 수 있으니 겹치는 건 하나로 친다
+        tags: [...new Set(n.tags.flatMap((t) => (t === from ? (name ? [name] : []) : [t])))],
+      }));
+      const byId = new Map(next.map((x) => [x.id, x.tags]));
+      setNotes((prev) => prev.map((n) => (byId.has(n.id) ? { ...n, tags: byId.get(n.id)! } : n)));
+      await Promise.all(
+        next.map((x) => write(() => supabase.from('notes').update({ tags: x.tags }).eq('id', x.id))),
+      );
+    },
+    [write],
+  );
+
   /** 휴지통 비우기 — 지금 공간의 지운 노트를 전부 없앤다. */
   const emptyTrash = useCallback(async () => {
     setTrash([]);
@@ -226,6 +252,7 @@ export function useNotes(userId: string | undefined, category: Category) {
     restore,
     purge,
     emptyTrash,
+    retagAll,
     peekUpdatedAt,
     reloadNote,
     refetch,

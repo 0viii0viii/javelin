@@ -170,6 +170,9 @@ interface Toast {
   undo?: () => void;
 }
 
+/** 머리말에 바로 내놓는 태그 수. 나머지는 접어둔다. */
+const TAG_LIMIT = 8;
+
 export function NotesView({ userId, category }: { userId: string; category: Category }) {
   const {
     notes,
@@ -184,6 +187,7 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
     restore,
     purge,
     emptyTrash,
+    retagAll,
     peekUpdatedAt,
     reloadNote,
     refetch,
@@ -192,12 +196,15 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
   const [activeTag, setActiveTag] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [trashOpen, setTrashOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false); // 태그를 다 펼쳤는지
+  const [tagPanel, setTagPanel] = useState(false);
   const [cursor, setCursor] = useState(0); // 키보드로 고른 카드
   const [toasts, setToasts] = useState<Toast[]>([]);
   const searchRef = useRef<HTMLInputElement>(null);
   const gridRef = useRef<HTMLDivElement>(null);
 
   const closeTrash = useCallback(() => setTrashOpen(false), []);
+  const closeTagPanel = useCallback(() => setTagPanel(false), []);
 
   const notify = useCallback((text: string, undo?: () => void) => {
     const id = Date.now() + Math.random();
@@ -215,6 +222,8 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
     setActiveTag(null);
     setOpenId(null);
     setTrashOpen(false);
+    setTagPanel(false);
+    setTagsOpen(false);
     setCursor(0);
   }, [category]);
 
@@ -232,10 +241,16 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
     return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([l]) => l);
   }, [notes]);
 
+  /**
+   * 태그를 많이 붙은 순으로 — 예전엔 가나다순으로 전부 뿌려서
+   * 태그가 스무 개쯤 되면 머리말이 화면 한 판을 잡아먹었다.
+   */
   const allTags = useMemo(() => {
-    const s = new Set<string>();
-    for (const n of notes) for (const t of n.tags) s.add(t);
-    return [...s].sort();
+    const count = new Map<string, number>();
+    for (const n of notes) for (const t of n.tags) count.set(t, (count.get(t) ?? 0) + 1);
+    return [...count.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([tag, n]) => ({ tag, n }));
   }, [notes]);
 
   const q = query.trim().toLowerCase();
@@ -362,16 +377,27 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
 
       {allTags.length > 0 && (
         <div className="tagbar">
-          {allTags.map((t) => (
+          {(tagsOpen ? allTags : allTags.slice(0, TAG_LIMIT)).map(({ tag, n }) => (
             <button
-              key={t}
+              key={tag}
               type="button"
-              className={`tag-chip${activeTag === t ? ' active' : ''}`}
-              onClick={() => setActiveTag((cur) => (cur === t ? null : t))}
+              className={`tag-chip${activeTag === tag ? ' active' : ''}`}
+              title={`메모 ${n}개`}
+              onClick={() => setActiveTag((cur) => (cur === tag ? null : tag))}
             >
-              #{t}
+              #{tag}
             </button>
           ))}
+
+          {allTags.length > TAG_LIMIT && (
+            <button type="button" className="tag-more" onClick={() => setTagsOpen((v) => !v)}>
+              {tagsOpen ? '접기' : `＋${allTags.length - TAG_LIMIT}`}
+            </button>
+          )}
+
+          <button type="button" className="tag-more" onClick={() => setTagPanel(true)}>
+            태그 정리
+          </button>
         </div>
       )}
 
@@ -500,6 +526,18 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
             if (!n.title.trim() && !n.entries.length && !n.tags.length) void purge(n.id);
             setOpenId(null);
           }}
+        />
+      )}
+
+      {tagPanel && (
+        <TagPanel
+          tags={allTags}
+          onRename={(from, to) => void retagAll(from, to)}
+          onDrop={(tag) => {
+            void retagAll(tag, '');
+            if (activeTag === tag) setActiveTag(null);
+          }}
+          onClose={closeTagPanel}
         />
       )}
 
@@ -1026,6 +1064,112 @@ function EntryRow({
       <button type="button" className="act entry-del" aria-label="항목 삭제" onClick={onDelete}>
         ×
       </button>
+    </div>
+  );
+}
+
+/**
+ * 태그 정리 — 이름을 고치거나 뗀다.
+ *
+ * 지금까진 태그를 손볼 길이 노트마다 하나씩 지우는 것뿐이었다. 오타 하나를 고치려면
+ * 그 태그가 붙은 노트를 전부 찾아다녀야 했고, 마지막 노트에서 떼면 태그가 조용히 사라졌다.
+ */
+function TagPanel({
+  tags,
+  onRename,
+  onDrop,
+  onClose,
+}: {
+  tags: { tag: string; n: number }[];
+  onRename: (from: string, to: string) => void;
+  onDrop: (tag: string) => void;
+  onClose: () => void;
+}) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [armed, setArmed] = useState<string | null>(null);
+
+  function commit() {
+    if (editing && draft.trim()) onRename(editing, draft);
+    setEditing(null);
+    setDraft('');
+  }
+
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (editing) setEditing(null);
+      else if (armed) setArmed(null);
+      else onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [editing, armed, onClose]);
+
+  return (
+    <div
+      className="note-overlay"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="note-modal trash-modal" role="dialog" aria-modal="true" aria-label="태그 정리">
+        <header className="note-head">
+          <span className="trash-title">태그 정리</span>
+          <button type="button" className="act note-close" aria-label="닫기" title="닫기 (Esc)" onClick={onClose}>
+            ×
+          </button>
+        </header>
+
+        <div className="trash-list">
+          {tags.map(({ tag, n }) => (
+            <div key={tag} className="trash-row">
+              {editing === tag ? (
+                <input
+                  className="tag-rename"
+                  value={draft}
+                  autoFocus
+                  spellCheck={false}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onBlur={commit}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commit();
+                    }
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="trash-main tag-name"
+                  title="이름 고치기"
+                  onClick={() => {
+                    setEditing(tag);
+                    setDraft(tag);
+                  }}
+                >
+                  #{tag}
+                </button>
+              )}
+
+              <span className="trash-at">메모 {n}</span>
+
+              <button
+                type="button"
+                className={`act trash-purge${armed === tag ? ' armed' : ''}`}
+                title="모든 메모에서 이 태그 떼기"
+                aria-label="태그 떼기"
+                onClick={() => (armed === tag ? onDrop(tag) : setArmed(tag))}
+              >
+                {armed === tag ? '정말?' : '×'}
+              </button>
+            </div>
+          ))}
+        </div>
+
+        <p className="trash-foot">이름을 고치면 이 태그가 붙은 메모에 모두 반영됩니다</p>
+      </div>
     </div>
   );
 }
