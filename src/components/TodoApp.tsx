@@ -10,9 +10,11 @@ import { useReminders } from '../hooks/useReminders';
 import { openQuickWindow, useHotkey } from '../hooks/useHotkey';
 import { isTauri } from '../lib/platform';
 import { VIEWS, VIEW_LABEL } from '../lib/category';
+import { KEY } from '../lib/keys';
 import { nextReminderAt } from '../lib/date';
 import { DaySection } from './DaySection';
 import { NotesView } from './NotesView';
+import { QuickFind } from './QuickFind';
 import { CalendarView } from './CalendarView';
 import { SettingsMenu } from './SettingsMenu';
 import { LoadingScreen } from './LoadingScreen';
@@ -47,6 +49,9 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const { hotkey, setHotkey, status: hotkeyStatus, error: hotkeyError } = useHotkey();
   const { context, setContext, view, setView } = useWorkspace();
   const [focusId, setFocusId] = useState<string | null>(null);
+  const [findOpen, setFindOpen] = useState(false);
+  // 빠른 찾기에서 '펼치기' 로 건너온 메모
+  const [jumpTo, setJumpTo] = useState<string | null>(null);
   const dayRefs = useRef(new Map<string, HTMLElement>());
   const sentinelRef = useRef<HTMLDivElement>(null);
   const didInit = useRef(false);
@@ -79,6 +84,22 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       unlisten?.();
     };
   }, [refetch]);
+
+  /**
+   * ⌘K — 어느 탭에 있든 메모를 꺼낸다.
+   * 메모를 쓰는 순간은 '할 일을 적다가 갑자기 계정이 필요해질 때' 라서,
+   * 메모 탭 안에만 두면 결국 탭을 찾아가는 일이 된다.
+   */
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        setFindOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // 빠른 추가 창에서 항목이 들어오면 바로 반영
   useEffect(() => {
@@ -222,6 +243,20 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       </div>
 
       <div className="corner-actions">
+        {/* 키를 아는 사람만 쓰는 기능이 되지 않게 손으로도 열 수 있게 둔다 */}
+        <button
+          type="button"
+          className="find-icon"
+          aria-label="빠른 찾기"
+          title={`메모 빠른 찾기 (${KEY.mod}K)`}
+          onClick={() => setFindOpen(true)}
+        >
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="11" cy="11" r="6.5" />
+            <path d="m16 16 4.5 4.5" />
+          </svg>
+        </button>
+
         <SettingsMenu
           context={context}
           setContext={setContext}
@@ -237,8 +272,26 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
 
       {error && <p className="msg error">{error}</p>}
 
+      {findOpen && (
+        <QuickFind
+          category={context}
+          onClose={() => setFindOpen(false)}
+          onOpenNote={(noteId, cat) => {
+            setContext(cat);
+            setView('notes');
+            setJumpTo(noteId);
+          }}
+        />
+      )}
+
       {view === 'notes' ? (
-        <NotesView userId={user.id} category={context} setCategory={setContext} />
+        <NotesView
+          userId={user.id}
+          category={context}
+          setCategory={setContext}
+          openNoteId={jumpTo}
+          onOpened={() => setJumpTo(null)}
+        />
       ) : view === 'calendar' ? (
         <CalendarView userId={user.id} />
       ) : (

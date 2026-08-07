@@ -178,6 +178,7 @@ interface Toast {
  * 만들어만 두고 아무 데도 안 적어놨더니, 단일 글자키라 우연히 눌러 발견될 일도 없었다.
  */
 const NOTE_KEYS: [string, string][] = [
+  [`${KEY.mod}K`, '빠른 찾기 (어느 탭에서든)'],
   ['↑ ↓', '줄 옮겨 다니기'],
   [KEY.enter, '펼치기'],
   ['c', '새 노트'],
@@ -191,10 +192,15 @@ export function NotesView({
   userId,
   category,
   setCategory,
+  openNoteId,
+  onOpened,
 }: {
   userId: string;
   category: Category;
   setCategory: (c: Category) => void;
+  /** 빠른 찾기에서 '펼치기' 로 건너온 메모 */
+  openNoteId?: string | null;
+  onOpened?: () => void;
 }) {
   const other: Category = category === 'work' ? 'life' : 'work';
   const {
@@ -249,6 +255,14 @@ export function NotesView({
     });
     return () => unlisten?.();
   }, [refetch]);
+
+  // 빠른 찾기에서 건너온 메모를 펼친다. 공간 전환으로 목록이 비워지는 것보다
+  // 늦게 와야 해서, 그 메모가 목록에 실제로 들어온 뒤에 연다.
+  useEffect(() => {
+    if (!openNoteId || !notes.some((n) => n.id === openNoteId)) return;
+    setOpenId(openNoteId);
+    onOpened?.();
+  }, [openNoteId, notes, onOpened]);
 
   // 다른 기기에서 적은 메모를 창으로 돌아올 때 받아온다.
   // 노트를 펼쳐놓은 동안은 끈다 — 적는 중에 내용이 갈아끼워지면 커서와 입력이 튄다.
