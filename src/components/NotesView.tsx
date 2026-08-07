@@ -19,6 +19,7 @@ import {
   isUrl,
   labelOf,
   newEntry,
+  noteToText,
   primaryValue,
   rawFields,
   valuesOf,
@@ -227,12 +228,15 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
     } else if (e.key === '/' ) {
       e.preventDefault();
       searchRef.current?.focus();
-    } else if ((e.metaKey || e.ctrlKey) && e.key === 'c' && note) {
-      const first = note.entries.find((x) => primaryValue(x));
-      if (first) {
-        e.preventDefault();
-        void handleCopy(note, primaryValue(first), labelOf(first));
+    } else if ((e.metaKey || e.ctrlKey) && (e.key === 'c' || e.key === 'C') && note) {
+      e.preventDefault();
+      // ⇧ 를 같이 누르면 노트를 통째로, 아니면 대표값 하나만
+      if (e.shiftKey) {
+        void handleCopy(note, noteToText(note.title, note.entries), note.title || '노트');
+        return;
       }
+      const first = note.entries.find((x) => primaryValue(x));
+      if (first) void handleCopy(note, primaryValue(first), labelOf(first));
     }
   }
 
@@ -592,6 +596,21 @@ function NoteModal({ note, onSave, onDelete, onCopy, onPeek, onReload, onNotify,
               saveTitle(e.target.value);
             }}
           />
+          {/* 노트를 통째로 옮길 때 — 적어 넣던 모양 그대로라 다시 붙여넣으면 항목이 되살아난다 */}
+          <button
+            type="button"
+            className="act"
+            aria-label="노트 전체 복사"
+            title="노트 전체 복사"
+            onClick={() => onCopy(noteToText(title, entries), title || '노트')}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="8.5" y="8.5" width="12" height="12" rx="2" />
+              <path d="M4.5 15.5V5a2 2 0 0 1 2-2H16" />
+              <path d="M11.5 12.5h6M11.5 16.5h4" />
+            </svg>
+          </button>
+
           <button type="button" className="act del" aria-label="노트 삭제" title="노트 삭제" onClick={onDelete}>
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
               <path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
@@ -693,6 +712,7 @@ function EntryRow({
 }) {
   const fields = rawFields(entry);
   const label = fields.length > 1 ? fields[0].trim() : '';
+  const values = valuesOf(entry);
   const boxRef = useRef<HTMLDivElement>(null);
 
   /** 칸을 추가하고 그리로 커서를 옮긴다. 렌더 뒤에 잡아야 해서 한 틱 미룬다. */
@@ -779,6 +799,19 @@ function EntryRow({
       <span className="entry-at" title={new Date(entry.at).toLocaleString('ko-KR')}>
         {relativeTime(entry.at)}
       </span>
+
+      {/* 칸이 여럿일 때만 — 하나뿐이면 칸 복사와 같은 짓이다 */}
+      {values.length > 1 && (
+        <button
+          type="button"
+          className="act entry-copy-all"
+          title="이 항목 전체 복사"
+          aria-label="이 항목 전체 복사"
+          onClick={() => onCopy(values.join('\n'), label)}
+        >
+          ⧉
+        </button>
+      )}
 
       <button type="button" className="act entry-del" aria-label="항목 삭제" onClick={onDelete}>
         ×

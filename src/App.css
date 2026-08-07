@@ -2607,6 +2607,23 @@ body {
   margin-top: 0;
 }
 
+.entry-copy-all {
+  flex-shrink: 0;
+  font-size: 13px;
+  line-height: 1;
+  opacity: 0;
+}
+
+.entry-row:hover .entry-copy-all,
+.entry-row:focus-within .entry-copy-all {
+  opacity: 0.5;
+}
+
+.entry-copy-all:hover {
+  opacity: 1;
+  color: var(--accent);
+}
+
 .entry-up:disabled,
 .entry-down:disabled {
   opacity: 0.12 !important;

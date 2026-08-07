@@ -70,6 +70,17 @@ export function entryText(e: NoteEntry): string {
   return fieldsOf(e).join(': ');
 }
 
+/**
+ * 노트 하나를 글로 옮긴다 — 제목 한 줄 + 항목 한 줄씩.
+ *
+ * 적어 넣을 때와 같은 모양(`라벨: 값: 값`)이라 이 글을 다시 붙여넣으면
+ * 항목과 칸이 그대로 되살아난다.
+ */
+export function noteToText(title: string, entries: NoteEntry[]): string {
+  const lines = entries.map(entryText).filter(Boolean);
+  return [title.trim(), ...lines].filter(Boolean).join('\n');
+}
+
 /** 칸을 갈아끼운다. 옛 형식(k/v)도 같이 채워 호환을 유지한다. */
 export function withFields(e: NoteEntry, f: string[]): NoteEntry {
   const clean = f.map((s) => s.trim()).filter(Boolean);
