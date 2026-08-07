@@ -181,12 +181,10 @@ interface Toast {
 const NOTE_KEYS: [string, string][] = [
   [`${KEY.mod}K`, '빠른 찾기 (어느 탭에서든)'],
   ['↑ ↓', '줄 옮겨 다니기'],
-  [KEY.enter, '펼치기'],
-  ['c', '적기 칸으로'],
-  ['f', '고정 / 해제'],
-  ['/', '검색으로'],
-  [`${KEY.mod}C`, '대표값 복사'],
+  [KEY.enter, '값 복사'],
+  [`${KEY.mod}${KEY.enter}`, '펼쳐 보기'],
   [`${KEY.mod}${KEY.shift}C`, '노트 전체 복사'],
+  ['아무 글자', '바로 검색으로'],
 ];
 
 export function NotesView({
@@ -247,6 +245,18 @@ export function NotesView({
     const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, text, undo }]);
     setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), undo ? 6000 : 1800);
+  }, []);
+
+  /**
+   * 메모 탭에 들어오면 검색창에 커서를 둔다 — 예전엔 아무 데도 포커스가 없어서
+   * 늘 마우스로 검색창을 먼저 찍어야 했다.
+   *
+   * 손가락으로 쓰는 기기에서는 켜지 않는다. 탭만 눌렀는데 자판이 올라오면
+   * 화면 절반이 사라진다.
+   */
+  useEffect(() => {
+    if (window.matchMedia?.('(hover: none)').matches) return;
+    searchRef.current?.focus();
   }, []);
 
   // 빠른 추가 창에서 메모가 들어오면 바로 반영 (창을 나란히 띄워둔 경우)
@@ -417,36 +427,62 @@ export function NotesView({
     notify(`'${note.title || '제목 없음'}' 삭제됨`, () => void restore(note.id));
   }
 
-  // 목록 단축키: ↑↓ 이동 · Enter 열기 · ⌘C 복사 · f 고정 · / 검색 · c 새 노트
+  /** 그 메모의 대표값 하나를 집는다 — 목록에서 Enter 로 하는 일. */
+  function copyPrimary(note: Note) {
+    const first = note.entries.find((x) => primaryValue(x));
+    if (first) void handleCopy(note, primaryValue(first), labelOf(first));
+  }
+
+  /**
+   * 목록 단축키: ↑↓ 이동 · Enter 복사 · ⌘Enter 펼치기 · ⌘⇧C 노트 전체.
+   *
+   * Enter 를 '복사' 로 바꿨다. 여는 이유의 대부분은 값을 꺼내려는 것이지
+   * 고치려는 게 아니다. 고치는 건 ⌘Enter 나 클릭으로 간다.
+   *
+   * j/k/c/f 같은 홑글자 단축키는 걷어냈다. 글자를 치면 검색으로 흘러가는 게
+   * 훨씬 자주 쓰이는데, 홑글자 단축키가 있으면 '어떤 글자는 검색, 어떤 글자는
+   * 명령' 이 되어 예측할 수가 없다.
+   */
   function onListKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     const note = filtered[cursor];
+    const mod = e.metaKey || e.ctrlKey;
     const move = (d: number) => {
       e.preventDefault();
       setCursor((c) => Math.min(filtered.length - 1, Math.max(0, c + d)));
     };
-    if (e.key === 'ArrowDown' || e.key === 'j') move(1);
-    else if (e.key === 'ArrowUp' || e.key === 'k') move(-1);
-    else if (e.key === 'Enter' && note) {
+
+    if (e.key === 'ArrowDown') return move(1);
+    if (e.key === 'ArrowUp') return move(-1);
+
+    if (e.key === 'Enter' && note) {
       e.preventDefault();
-      handleOpen(note.id);
-    } else if (e.key === 'c' && !e.metaKey && !e.ctrlKey) {
-      e.preventDefault();
-      draftRef.current?.focus();
-    } else if (e.key === 'f' && note) {
-      e.preventDefault();
-      void togglePin(note.id, !note.pinned);
-    } else if (e.key === '/' ) {
-      e.preventDefault();
-      searchRef.current?.focus();
-    } else if ((e.metaKey || e.ctrlKey) && (e.key === 'c' || e.key === 'C') && note) {
+      if (mod) handleOpen(note.id);
+      else copyPrimary(note);
+      return;
+    }
+
+    if (mod && (e.key === 'c' || e.key === 'C') && note) {
       e.preventDefault();
       // ⇧ 를 같이 누르면 노트를 통째로, 아니면 대표값 하나만
-      if (e.shiftKey) {
-        void handleCopy(note, noteToText(note.title, note.entries), note.title || '노트');
-        return;
-      }
-      const first = note.entries.find((x) => primaryValue(x));
-      if (first) void handleCopy(note, primaryValue(first), labelOf(first));
+      if (e.shiftKey) handleCopy(note, noteToText(note.title, note.entries), note.title || '노트');
+      else copyPrimary(note);
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      setQuery('');
+      return;
+    }
+
+    // 그 밖에 글자를 치면 검색으로 흘려보낸다 — 검색창을 찾아 클릭할 일이 없게
+    if (!mod && !e.altKey && e.key.length === 1) {
+      e.preventDefault();
+      setQuery((v) => v + e.key);
+      searchRef.current?.focus();
+    } else if (!mod && e.key === 'Backspace') {
+      e.preventDefault();
+      setQuery((v) => v.slice(0, -1));
+      searchRef.current?.focus();
     }
   }
 
@@ -475,7 +511,12 @@ export function NotesView({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && filtered[0]) handleOpen(filtered[0].id);
+            // 검색창에서 바로 Enter — 맨 위 것의 값을 집는다. 대개 그게 찾던 것이다
+            if (e.key === 'Enter' && filtered[0]) {
+              e.preventDefault();
+              if (e.metaKey || e.ctrlKey) handleOpen(filtered[0].id);
+              else copyPrimary(filtered[0]);
+            }
             if (e.key === 'Escape') setQuery('');
             if (e.key === 'ArrowDown') {
               e.preventDefault();
