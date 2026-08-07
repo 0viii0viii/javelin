@@ -724,6 +724,26 @@ function EntryRow({
     }, 0);
   }
 
+  /**
+   * 칸을 위 칸에 도로 붙인다 — 콜론 분해를 되돌리는 길.
+   *
+   * `메모:3시에 A랑 미팅` 처럼 구분자로 쓸 생각이 없던 콜론에서도 칸이 갈리는데,
+   * 지금까진 한 번 갈리면 되돌릴 방법이 없었다. 먹은 콜론까지 같이 돌려준다.
+   */
+  function mergeUp(i: number) {
+    if (i === 0) return;
+    const at = fields[i - 1].length + 1; // 이어붙인 자리 (콜론 뒤)
+    const next = [...fields];
+    next[i - 1] = `${fields[i - 1]}:${fields[i]}`;
+    next.splice(i, 1);
+    onFields(next);
+    setTimeout(() => {
+      const el = boxRef.current?.querySelectorAll('input')[i - 1];
+      el?.focus();
+      el?.setSelectionRange(at, at);
+    }, 0);
+  }
+
   function onKeyDown(e: KeyboardEvent<HTMLInputElement>, i: number) {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -736,6 +756,15 @@ function EntryRow({
       onFields(fields.filter((_, j) => j !== i));
       const inputs = boxRef.current?.querySelectorAll('input');
       inputs?.[Math.max(0, i - 1)]?.focus();
+    } else if (
+      // 글이 있는 칸의 맨 앞에서 지우면 위 칸에 이어붙인다 (목록 편집기와 같은 손버릇)
+      e.key === 'Backspace' &&
+      i > 0 &&
+      e.currentTarget.selectionStart === 0 &&
+      e.currentTarget.selectionEnd === 0
+    ) {
+      e.preventDefault();
+      mergeUp(i);
     }
   }
 
@@ -760,6 +789,18 @@ function EntryRow({
               onChange={(e) => onFields(fields.map((x, j) => (j === i ? e.target.value : x)))}
               onKeyDown={(e) => onKeyDown(e, i)}
             />
+
+            {i > 0 && (
+              <button
+                type="button"
+                className="act entry-merge"
+                title="위 칸과 합치기 (칸 맨 앞에서 ⌫)"
+                aria-label="위 칸과 합치기"
+                onClick={() => mergeUp(i)}
+              >
+                ⤒
+              </button>
+            )}
 
             {isUrl(f.trim()) && (
               <button

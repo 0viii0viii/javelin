@@ -2674,6 +2674,23 @@ body {
   outline: none;
 }
 
+/* 위 칸과 합치기 — 그 줄에 커서가 있을 때만 */
+.entry-merge {
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0;
+}
+
+.entry-field:focus-within .entry-merge {
+  opacity: 0.45;
+}
+
+.entry-merge:hover {
+  opacity: 1;
+  color: var(--accent);
+}
+
 .entry-add-field {
   align-self: flex-start;
   margin-top: 1px;
