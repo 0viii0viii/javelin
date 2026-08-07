@@ -183,6 +183,28 @@ export function useNotes(userId: string | undefined, category: Category) {
   }, [write, category]);
 
   /**
+   * 노트 하나의 서버 수정 시각만 살짝 확인한다.
+   * 펼쳐놓은 노트가 그 사이 다른 기기에서 바뀌었는지 보려는 것이라 값 전체는 받지 않는다.
+   */
+  const peekUpdatedAt = useCallback(async (id: string): Promise<string | undefined> => {
+    const { data } = await supabase.from('notes').select('updated_at').eq('id', id).maybeSingle();
+    return (data as { updated_at: string } | null)?.updated_at;
+  }, []);
+
+  /** 노트 하나만 서버 값으로 다시 채운다. */
+  const reloadNote = useCallback(async (id: string): Promise<Note | undefined> => {
+    const { data, error } = await supabase.from('notes').select('*').eq('id', id).maybeSingle();
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    if (!data) return;
+    const note = normalize(data as Note);
+    setNotes((prev) => prev.map((n) => (n.id === id ? note : n)));
+    return note;
+  }, []);
+
+  /**
    * 배경 동기화 — 창으로 돌아왔을 때 다시 읽는다.
    * 저장이 날아가는 중이면 건너뛴다. 안 그러면 방금 적은 줄이 서버의 옛 값으로 되돌아간다.
    */
@@ -204,6 +226,8 @@ export function useNotes(userId: string | undefined, category: Category) {
     restore,
     purge,
     emptyTrash,
+    peekUpdatedAt,
+    reloadNote,
     refetch,
   };
 }

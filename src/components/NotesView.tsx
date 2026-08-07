@@ -70,8 +70,11 @@ async function copyText(v: string): Promise<boolean> {
   }
 }
 
+/** 값 하나를 미뤄 저장하고, 필요하면 미룬 걸 버릴 수 있는 함수. */
+type Debounced<T> = ((value: T) => void) & { cancel: () => void };
+
 /** 디바운스 저장 — 언마운트(모달 닫기·탭 이동) 시 남은 저장을 즉시 플러시해 유실을 막는다. */
-function useDebouncedSave<T>(fn: (value: T) => void, ms: number) {
+function useDebouncedSave<T>(fn: (value: T) => void, ms: number): Debounced<T> {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const pending = useRef<{ value: T } | null>(null);
   const fnRef = useRef(fn);
@@ -83,7 +86,7 @@ function useDebouncedSave<T>(fn: (value: T) => void, ms: number) {
     },
     [],
   );
-  return (value: T) => {
+  const save = (value: T) => {
     pending.current = { value };
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
@@ -91,6 +94,12 @@ function useDebouncedSave<T>(fn: (value: T) => void, ms: number) {
       fnRef.current(value);
     }, ms);
   };
+  // 서버 값으로 되읽을 때 쓴다 — 미뤄둔 저장이 뒤늦게 날아가면 방금 받아온 걸 덮어버린다
+  save.cancel = () => {
+    clearTimeout(timer.current);
+    pending.current = null;
+  };
+  return save;
 }
 
 interface Toast {
@@ -113,6 +122,8 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
     restore,
     purge,
     emptyTrash,
+    peekUpdatedAt,
+    reloadNote,
     refetch,
   } = useNotes(userId, category);
   const [query, setQuery] = useState('');
@@ -384,6 +395,8 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
           onSave={update}
           onDelete={() => handleDelete(openNote)}
           onCopy={(value, label) => void handleCopy(openNote, value, label)}
+          onPeek={peekUpdatedAt}
+          onReload={reloadNote}
           onClose={() => {
             // 아무것도 안 적은 빈 노트는 남기지 않는다
             const n = openNote;
@@ -439,10 +452,12 @@ interface ModalProps {
   onSave: (id: string, patch: Partial<Pick<Note, 'title' | 'entries' | 'tags'>>) => void;
   onDelete: () => void;
   onCopy: (value: string, label?: string) => void;
+  onPeek: (id: string) => Promise<string | undefined>;
+  onReload: (id: string) => Promise<Note | undefined>;
   onClose: () => void;
 }
 
-function NoteModal({ note, onSave, onDelete, onCopy, onClose }: ModalProps) {
+function NoteModal({ note, onSave, onDelete, onCopy, onPeek, onReload, onClose }: ModalProps) {
   const [title, setTitle] = useState(note.title);
   const [tags, setTags] = useState<string[]>(note.tags ?? []);
   const [entries, setEntries] = useState<NoteEntry[]>(note.entries ?? []);
@@ -453,6 +468,28 @@ function NoteModal({ note, onSave, onDelete, onCopy, onClose }: ModalProps) {
   const saveTitle = useDebouncedSave<string>((t) => onSave(note.id, { title: t }), 500);
   const saveTags = useDebouncedSave<string[]>((t) => onSave(note.id, { tags: t }), 400);
   const saveEntries = useDebouncedSave<NoteEntry[]>((e) => onSave(note.id, { entries: e }), 500);
+
+  // 다른 기기에서 이 노트가 바뀌었는지 — 저장은 entries 배열을 통째로 덮어쓰기 때문에
+  // 모르고 저장하면 저쪽에서 새로 적은 항목이 통째로 사라진다.
+  const [stale, setStale] = useState(false);
+  useWindowFocus(() => {
+    void onPeek(note.id).then((at) => {
+      if (at && at > note.updated_at) setStale(true);
+    });
+  });
+
+  /** 서버 값으로 되읽는다 — 미뤄둔 저장은 버린다(뒤늦게 날아가면 방금 받은 걸 덮는다). */
+  async function reload() {
+    saveTitle.cancel();
+    saveTags.cancel();
+    saveEntries.cancel();
+    const fresh = await onReload(note.id);
+    setStale(false);
+    if (!fresh) return;
+    setTitle(fresh.title);
+    setTags(fresh.tags);
+    setEntries(fresh.entries);
+  }
 
   function commitEntries(next: NoteEntry[]) {
     setEntries(next);
@@ -552,6 +589,24 @@ function NoteModal({ note, onSave, onDelete, onCopy, onClose }: ModalProps) {
             ×
           </button>
         </header>
+
+        {stale && (
+          <div className="note-stale">
+            <span>다른 기기에서 이 메모를 고쳤어요</span>
+            <button type="button" className="note-stale-btn" onClick={() => void reload()}>
+              다시 읽기
+            </button>
+            <button
+              type="button"
+              className="note-stale-x"
+              aria-label="무시"
+              title="무시하고 지금 화면을 그대로 저장"
+              onClick={() => setStale(false)}
+            >
+              ×
+            </button>
+          </div>
+        )}
 
         <div className="entry-list">
           {entries.map((e, i) => (
