@@ -18,8 +18,9 @@ import {
   fieldsOf,
   flatten,
   isMultiline,
-  isUrl,
   labelOf,
+  linkOf,
+  LINK_TITLE,
   newEntry,
   newMultilineEntry,
   noteToText,
@@ -68,6 +69,31 @@ function previewRows(entries: NoteEntry[], max: number): { rows: PreviewRow[]; r
 function noteMatches(n: Note, q: string): boolean {
   if (`${n.title} ${n.tags.join(' ')}`.toLowerCase().includes(q)) return true;
   return n.entries.some((e) => entryMatches(e, q));
+}
+
+/** 링크 열기 — 데스크톱은 기본 앱으로, 안 되면 브라우저 창으로. */
+function openLink(href: string) {
+  void openUrl(href).catch(() => window.open(href, '_blank'));
+}
+
+/** 값 옆에 붙는 '열기' 단추. 주소·메일·전화가 다 같은 손짓으로 열린다. */
+function OpenLink({ value, className }: { value: string; className: string }) {
+  const link = linkOf(value);
+  if (!link) return null;
+  return (
+    <button
+      type="button"
+      className={className}
+      title={LINK_TITLE[link.kind]}
+      aria-label={LINK_TITLE[link.kind]}
+      onClick={(e) => {
+        e.stopPropagation();
+        openLink(link.href);
+      }}
+    >
+      ↗
+    </button>
+  );
 }
 
 async function copyText(v: string): Promise<boolean> {
@@ -361,6 +387,8 @@ export function NotesView({ userId, category }: { userId: string; category: Cate
                         <span className="postit-val" title={r.text}>
                           {r.text}
                         </span>
+                        {/* 링크를 열자고 노트를 펼칠 일은 없어야 한다 */}
+                        <OpenLink value={r.raw} className="postit-open" />
                         <button
                           type="button"
                           className="postit-copy"
@@ -853,17 +881,7 @@ function EntryRow({
               </button>
             )}
 
-            {isUrl(f.trim()) && (
-              <button
-                type="button"
-                className="act entry-open"
-                title="브라우저로 열기"
-                aria-label="열기"
-                onClick={() => void openUrl(f.trim()).catch(() => window.open(f.trim(), '_blank'))}
-              >
-                ↗
-              </button>
-            )}
+            <OpenLink value={f} className="act entry-open" />
 
             {/* 라벨은 복사할 값이 아니다 */}
             {!isLabel && f.trim() && (

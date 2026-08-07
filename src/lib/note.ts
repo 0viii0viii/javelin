@@ -148,3 +148,35 @@ export function newMultilineEntry(label = ''): NoteEntry {
 export function isUrl(v: string): boolean {
   return /^https?:\/\/\S+$/i.test(v);
 }
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/**
+ * 전화번호로 볼 모양들 — 일부러 좁게 잡는다.
+ * `110-123-456789` 같은 계좌번호를 전화로 오해하면 값을 잘못 다루는 셈이라,
+ * 휴대폰·지역번호·대표번호의 자릿수에 맞는 것만 통과시킨다.
+ */
+const PHONE_RES = [
+  /^(?:\+82[\s-]?|0)1[016789][\s-]?\d{3,4}[\s-]?\d{4}$/, // 휴대폰
+  /^0(?:2|[3-6][1-5])[\s-]?\d{3,4}[\s-]?\d{4}$/, // 지역번호
+  /^1(?:5|6|8)\d{2}[\s-]?\d{4}$/, // 1588 같은 대표번호
+];
+
+export type LinkKind = 'url' | 'mail' | 'tel';
+
+/** 값이 '열 수 있는 것'이면 열 주소를 준다. 아니면 null. */
+export function linkOf(v: string): { kind: LinkKind; href: string } | null {
+  const s = v.trim();
+  if (!s) return null;
+  if (isUrl(s)) return { kind: 'url', href: s };
+  if (EMAIL_RE.test(s)) return { kind: 'mail', href: `mailto:${s}` };
+  if (PHONE_RES.some((re) => re.test(s)))
+    return { kind: 'tel', href: `tel:${s.replace(/[\s-]/g, '')}` };
+  return null;
+}
+
+export const LINK_TITLE: Record<LinkKind, string> = {
+  url: '브라우저로 열기',
+  mail: '메일 쓰기',
+  tel: '전화 걸기',
+};

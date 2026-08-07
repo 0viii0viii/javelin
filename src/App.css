@@ -2416,6 +2416,29 @@ body {
   text-overflow: ellipsis;
 }
 
+.postit-open {
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  padding: 0 1px;
+  font-size: 11px;
+  line-height: 1;
+  color: var(--faint);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease;
+}
+
+.postit:hover .postit-open,
+.postit.cursor .postit-open {
+  opacity: 0.55;
+}
+
+.postit-open:hover {
+  opacity: 1;
+  color: var(--accent);
+}
+
 .postit-copy {
   flex-shrink: 0;
   display: grid;
