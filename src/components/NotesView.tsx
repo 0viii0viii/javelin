@@ -1009,7 +1009,9 @@ function EntryRow({
   }
 
   return (
-    <div className="entry-row">
+    // 적은 때는 값 보관함에서 거의 안 쓰는데 줄마다 가로 폭을 먹고 있었다.
+    // 필요한 사람만 볼 수 있게 줄에 걸쳐두는 설명으로 내린다.
+    <div className="entry-row" title={`${relativeTime(entry.at)}에 적음`}>
       <div className="entry-order">
         <button type="button" className="act entry-up" aria-label="위로" disabled={first} onClick={() => onMove(-1)}>
           ↑
@@ -1092,10 +1094,6 @@ function EntryRow({
           </button>
         )}
       </div>
-
-      <span className="entry-at" title={new Date(entry.at).toLocaleString('ko-KR')}>
-        {relativeTime(entry.at)}
-      </span>
 
       {/* 카드에서만 가린다 — 잠금이 아니라 어깨너머 가리개다 */}
       <button

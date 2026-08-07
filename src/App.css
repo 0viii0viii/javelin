@@ -3049,14 +3049,6 @@ body {
   color: var(--faint);
 }
 
-.entry-at {
-  flex-shrink: 0;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--faint);
-  white-space: nowrap;
-}
-
 .entry-open {
   font-size: 13px;
 }
