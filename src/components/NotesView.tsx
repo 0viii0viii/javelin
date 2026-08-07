@@ -1168,15 +1168,6 @@ function EntryRow({
     // 적은 때는 값 보관함에서 거의 안 쓰는데 줄마다 가로 폭을 먹고 있었다.
     // 필요한 사람만 볼 수 있게 줄에 걸쳐두는 설명으로 내린다.
     <div className="entry-row" title={`${relativeTime(entry.at)}에 적음`}>
-      <div className="entry-order">
-        <button type="button" className="act entry-up" aria-label="위로" disabled={first} onClick={() => onMove(-1)}>
-          ↑
-        </button>
-        <button type="button" className="act entry-down" aria-label="아래로" disabled={last} onClick={() => onMove(1)}>
-          ↓
-        </button>
-      </div>
-
       <div className="entry-main" ref={boxRef}>
         {fields.map((f, i) => {
           const isLabel = i === 0 && fields.length > 1;
@@ -1251,51 +1242,23 @@ function EntryRow({
         )}
       </div>
 
-      {/* 카드에서만 가린다 — 잠금이 아니라 어깨너머 가리개다 */}
-      <button
-        type="button"
-        className={`act entry-secret${secret ? ' on' : ''}`}
-        title={secret ? '카드에서 가리는 중 (누르면 보이게)' : '카드에서 가리기'}
-        aria-label={secret ? '카드에서 가리는 중' : '카드에서 가리기'}
-        onClick={onToggleSecret}
-      >
-        {secret ? (
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M3 3l18 18M10.6 10.7a2 2 0 0 0 2.8 2.8" />
-            <path d="M6.7 6.9C4.6 8.2 3 10.2 2.5 12c1.2 3.3 5 6 9.5 6 1.7 0 3.3-.4 4.7-1.1M9.9 6.2A9.9 9.9 0 0 1 12 6c4.5 0 8.3 2.7 9.5 6-.4 1.3-1.3 2.8-2.7 4" />
-          </svg>
-        ) : (
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M2.5 12C3.7 8.7 7.5 6 12 6s8.3 2.7 9.5 6c-1.2 3.3-5 6-9.5 6s-8.3-2.7-9.5-6Z" />
-            <circle cx="12" cy="12" r="2.4" />
-          </svg>
-        )}
-      </button>
+      {/*
+        자주 쓰는 건 칸마다 붙은 복사·열기뿐이다. 나머지(순서·가리기·여러 줄·전체 복사)는
+        일 년에 몇 번 쓰는데 줄마다 같은 크기로 늘어서서 여섯 개가 됐다. ⋯ 뒤로 넣는다.
+      */}
+      <EntryMenu
+        first={first}
+        last={last}
+        secret={secret}
+        multiline={multiline}
+        canCopyAll={values.length > 1}
+        onMove={onMove}
+        onToggleSecret={onToggleSecret}
+        onToggleMultiline={onToggleMultiline}
+        onCopyAll={() => onCopy(values.join('\n'), label)}
+      />
 
-      <button
-        type="button"
-        className={`act entry-multi${multiline ? ' on' : ''}`}
-        title={multiline ? '한 줄로 펴기' : '여러 줄로 바꾸기'}
-        aria-label={multiline ? '한 줄로 펴기' : '여러 줄로 바꾸기'}
-        onClick={onToggleMultiline}
-      >
-        ¶
-      </button>
-
-      {/* 칸이 여럿일 때만 — 하나뿐이면 칸 복사와 같은 짓이다 */}
-      {values.length > 1 && (
-        <button
-          type="button"
-          className="act entry-copy-all"
-          title="이 항목 전체 복사"
-          aria-label="이 항목 전체 복사"
-          onClick={() => onCopy(values.join('\n'), label)}
-        >
-          ⧉
-        </button>
-      )}
-
-      <button type="button" className="act entry-del" aria-label="항목 삭제" onClick={onDelete}>
+      <button type="button" className="act entry-del" aria-label="항목 삭제" title="항목 삭제" onClick={onDelete}>
         ×
       </button>
     </div>
@@ -1597,6 +1560,83 @@ function TrashPanel({
 
         <p className="trash-foot">되살리면 원래 공간의 메모 목록으로 돌아갑니다</p>
       </div>
+    </div>
+  );
+}
+
+/** 항목 줄의 ⋯ — 가끔 쓰는 손질을 모아둔다. */
+function EntryMenu({
+  first,
+  last,
+  secret,
+  multiline,
+  canCopyAll,
+  onMove,
+  onToggleSecret,
+  onToggleMultiline,
+  onCopyAll,
+}: {
+  first: boolean;
+  last: boolean;
+  secret: boolean;
+  multiline: boolean;
+  canCopyAll: boolean;
+  onMove: (dir: -1 | 1) => void;
+  onToggleSecret: () => void;
+  onToggleMultiline: () => void;
+  onCopyAll: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  function pick(run: () => void) {
+    run();
+    setOpen(false);
+  }
+
+  return (
+    <div className="entry-menu" ref={wrapRef}>
+      <button
+        type="button"
+        className={`act entry-menu-btn${open ? ' on' : ''}`}
+        aria-label="이 항목 손질"
+        aria-expanded={open}
+        title="순서 · 가리기 · 여러 줄"
+        onClick={() => setOpen((v) => !v)}
+      >
+        ⋯
+      </button>
+
+      {open && (
+        <div className="entry-menu-pop" role="dialog" aria-label="항목 손질">
+          <button type="button" className="menu-line" disabled={first} onClick={() => pick(() => onMove(-1))}>
+            위로 옮기기
+          </button>
+          <button type="button" className="menu-line" disabled={last} onClick={() => pick(() => onMove(1))}>
+            아래로 옮기기
+          </button>
+          <button type="button" className="menu-line" onClick={() => pick(onToggleSecret)}>
+            {secret ? '목록에서 보이게' : '목록에서 가리기'}
+          </button>
+          <button type="button" className="menu-line" onClick={() => pick(onToggleMultiline)}>
+            {multiline ? '한 줄로 펴기' : '여러 줄로 바꾸기'}
+          </button>
+          {canCopyAll && (
+            <button type="button" className="menu-line" onClick={() => pick(onCopyAll)}>
+              이 항목 전체 복사
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

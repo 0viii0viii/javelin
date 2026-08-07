@@ -3017,45 +3017,6 @@ body {
   border-bottom: 1px solid var(--line-soft);
 }
 
-.entry-order {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  flex-shrink: 0;
-  margin-left: -6px;
-}
-
-.entry-up,
-.entry-down {
-  font-size: 9px;
-  line-height: 1;
-  padding: 1px 3px;
-  margin-top: 0;
-}
-
-.entry-copy-all {
-  flex-shrink: 0;
-  font-size: 13px;
-  line-height: 1;
-  opacity: 0;
-}
-
-.entry-row:hover .entry-copy-all,
-.entry-row:focus-within .entry-copy-all {
-  opacity: 0.5;
-}
-
-.entry-copy-all:hover {
-  opacity: 1;
-  color: var(--accent);
-}
-
-.entry-up:disabled,
-.entry-down:disabled {
-  opacity: 0.12 !important;
-  cursor: default;
-}
-
 /* 칸을 세로로 쌓는다 — 가로로 나누면 값이 곧바로 잘린다 */
 .entry-main {
   flex: 1;
@@ -3114,52 +3075,6 @@ body {
 
 .entry-field textarea::placeholder {
   color: var(--faint);
-}
-
-/* 카드에서 가리기 */
-.entry-secret {
-  flex-shrink: 0;
-  display: grid;
-  place-content: center;
-  opacity: 0;
-}
-
-.entry-row:hover .entry-secret,
-.entry-row:focus-within .entry-secret {
-  opacity: 0.45;
-}
-
-.entry-secret:hover {
-  opacity: 1;
-  color: var(--accent);
-}
-
-.entry-secret.on {
-  opacity: 0.9;
-  color: var(--accent);
-}
-
-/* 한 줄 ↔ 여러 줄 */
-.entry-multi {
-  flex-shrink: 0;
-  font-size: 12px;
-  line-height: 1;
-  opacity: 0;
-}
-
-.entry-row:hover .entry-multi,
-.entry-row:focus-within .entry-multi {
-  opacity: 0.45;
-}
-
-.entry-multi:hover {
-  opacity: 1;
-  color: var(--accent);
-}
-
-.entry-multi.on {
-  opacity: 0.9;
-  color: var(--accent);
 }
 
 .entry-draft-row {
@@ -4165,4 +4080,51 @@ body {
     transform: none;
   }
 
+}
+
+/* 항목 줄의 ⋯ — 가끔 쓰는 손질(순서·가리기·여러 줄·전체 복사)을 모아둔다 */
+.entry-menu {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.entry-menu-btn {
+  font-size: 14px;
+  line-height: 1;
+  opacity: 0;
+}
+
+.entry-row:hover .entry-menu-btn,
+.entry-row:focus-within .entry-menu-btn,
+.entry-menu-btn.on {
+  opacity: 0.55;
+}
+
+.entry-menu-btn:hover,
+.entry-menu-btn.on {
+  opacity: 1;
+  color: var(--ink);
+}
+
+.entry-menu-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 30;
+  width: 156px;
+  padding: 5px;
+  background: var(--panel);
+  border: 1px solid var(--line-2);
+  border-radius: 7px;
+  box-shadow: var(--shadow-pop);
+}
+
+.menu-line:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.menu-line:disabled:hover {
+  color: var(--soft);
+  background: none;
 }
