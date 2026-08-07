@@ -444,6 +444,18 @@ export function NotesView({
    * 명령' 이 되어 예측할 수가 없다.
    */
   function onListKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    // 목록 안에는 '한 줄 적기' 입력칸과 줄마다의 단추들이 들어 있다.
+    // 거기서 친 키가 여기까지 올라오면 적으려던 말이 검색창으로 빨려 들어가고,
+    // 단추 위의 Enter 는 제 일과 목록의 일이 겹쳐 두 번 일어난다.
+    const from = e.target as HTMLElement;
+    if (
+      from.tagName === 'INPUT' ||
+      from.tagName === 'TEXTAREA' ||
+      from.tagName === 'BUTTON' ||
+      from.isContentEditable
+    )
+      return;
+
     const note = filtered[cursor];
     const mod = e.metaKey || e.ctrlKey;
     const move = (d: number) => {
@@ -474,8 +486,9 @@ export function NotesView({
       return;
     }
 
-    // 그 밖에 글자를 치면 검색으로 흘려보낸다 — 검색창을 찾아 클릭할 일이 없게
-    if (!mod && !e.altKey && e.key.length === 1) {
+    // 그 밖에 글자를 치면 검색으로 흘려보낸다 — 검색창을 찾아 클릭할 일이 없게.
+    // 빈 검색어 앞의 공백은 흘리지 않는다 (줄에서 Space 를 눌렀을 뿐인 경우)
+    if (!mod && !e.altKey && e.key.length === 1 && !(e.key === ' ' && !query)) {
       e.preventDefault();
       setQuery((v) => v + e.key);
       searchRef.current?.focus();
@@ -627,12 +640,8 @@ export function NotesView({
                 aria-label={n.title || '제목 없음'}
                 className={`note-row${n.pinned ? ' pinned' : ''}${i === cursor ? ' cursor' : ''}`}
                 onClick={() => handleOpen(n.id)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    handleOpen(n.id);
-                  }
-                }}
+                // 키 처리는 목록 쪽 한 곳에서만 한다. 줄에도 두면 Enter 하나에
+                // '펼치기'(줄)와 '복사'(목록)가 같이 일어난다.
                 onFocus={() => setCursor(i)}
               >
                 <button
