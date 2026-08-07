@@ -25,8 +25,16 @@ body {
 #root {
   height: 100%;
   display: grid;
-  place-items: center;
+  place-items: start center;
   padding: 8px;
+}
+
+/* 입력 바 + 찾은 것들. 창 높이는 결과 수에 맞춰 늘어난다 */
+.quick-wrap {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
 .quick {
@@ -67,12 +75,36 @@ body {
   border: 1px solid currentColor;
 }
 
-.quick.ctx-work .quick-ctx {
+.quick-wrap.ctx-work .quick-ctx {
   color: var(--work);
 }
 
-.quick.ctx-life .quick-ctx {
+.quick-wrap.ctx-life .quick-ctx {
   color: var(--life);
+}
+
+/* 할 일 / 메모 — 공간 표시와 같은 모양으로 나란히 */
+.quick-target {
+  flex-shrink: 0;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 5px;
+  border: 1px solid var(--line-2);
+  background: none;
+  color: var(--soft);
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.quick-target:hover {
+  color: var(--ink);
+}
+
+.quick-target.note {
+  color: var(--accent);
+  border-color: var(--accent-line);
 }
 
 .quick-dot {
@@ -112,4 +144,90 @@ body {
 
 .quick-hint.bad {
   color: var(--red);
+}
+
+/* 찾은 값들 — 앱을 열지 않고 여기서 바로 집는다 */
+.quick-hits {
+  display: flex;
+  flex-direction: column;
+  padding: 4px;
+  background: var(--bar);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.85);
+  font-family: 'Pretendard Variable', Pretendard, -apple-system, system-ui, sans-serif;
+}
+
+.quick-hit {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  width: 100%;
+  height: 26px;
+  padding: 0 8px;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.quick-hit.on {
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.quick-hit-dot {
+  flex-shrink: 0;
+  align-self: center;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.quick-hit-dot.ctx-work {
+  color: var(--work);
+}
+
+.quick-hit-dot.ctx-life {
+  color: var(--life);
+}
+
+.quick-hit-title {
+  flex-shrink: 0;
+  max-width: 38%;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick-hit-label {
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+.quick-hit-val {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--faint);
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick-hit.on .quick-hit-val {
+  color: var(--ink);
+}
+
+.quick-hit-val.masked {
+  letter-spacing: 0.06em;
 }
