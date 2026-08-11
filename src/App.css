@@ -4063,7 +4063,8 @@ body {
 
   .item-body {
     grid-area: body;
-    font-size: 15.5px;
+    /* 본문은 편집기(contenteditable)라 15.5px 면 포커스 때 확대된다 — 16px 아래로 두지 말 것 */
+    font-size: 16px;
     line-height: 1.5;
   }
 
@@ -4160,12 +4161,44 @@ body {
     padding: 10px 12px;
   }
 
+  /*
+   * iOS 는 16px 미만인 입력칸에 포커스가 가면 화면을 확대하고, 빠져나와도 그대로 둔다.
+   * (되돌리는 방법이 없어서 사용자가 직접 손가락으로 줄여야 한다)
+   * 그래서 화면에 뜰 수 있는 입력칸은 예외 없이 16px 로 맞춘다.
+   * viewport 에 maximum-scale 을 거는 방법도 있지만 손가락 확대까지 막혀서 쓰지 않는다.
+   */
+  .qf-input,
+  .cal-compose-input,
+  .note-new-input,
+  .tag-rename,
+  .sched-date,
+  .alarm-msg-input,
+  .sched-time .alarm-hh,
+  .sched-time .alarm-mm,
+  .remind-time .alarm-hh,
+  .remind-time .alarm-mm,
   .entry-field input,
+  .entry-field textarea,
+  .entry-field.is-label input,
   .entry-draft,
   .note-title,
   .tag-input,
   .auth input {
     font-size: 16px;
+  }
+
+  /* 시·분 칸은 폭이 고정이라 글자를 키운 만큼 넓혀줘야 두 자리가 안 잘린다 */
+  .sched-time .alarm-hh,
+  .sched-time .alarm-mm,
+  .remind-time .alarm-hh,
+  .remind-time .alarm-mm {
+    width: 40px;
+  }
+
+  /* 칸이 커진 만큼 자리표시자도 올린다 — 혼자 작으면 칸이 비어 보인다 */
+  .qf-input::placeholder,
+  .notes-search::placeholder {
+    font-size: 15px;
   }
 
   .entry-row {
