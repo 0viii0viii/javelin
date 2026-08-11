@@ -293,6 +293,21 @@ function EditableBody({
       },
       // 붙여넣기로 빈 줄이 딸려 오는 걸 막는다 (워드·독스·브라우저가 흔히 그런다)
       transformPastedHTML: cleanPastedHTML,
+      /*
+       * 본문을 끌어서 복사할 때의 평문.
+       * 직접 주지 않으면 ProseMirror 는 블록 사이를 빈 줄(`\n\n`)로 잇는다.
+       * 본문이 '제목 문단 + 체크리스트(ul > li > p)' 구조라 경계마다 빈 줄이 끼고,
+       * 선택 범위의 양 끝이 열려 있으면 위아래로도 붙는다. 한 줄(`\n`)로 잇고 앞뒤는 걷어낸다.
+       * (중간의 빈 문단은 의도한 간격일 수 있어 한 줄까지는 남긴다 — trimTrailingEmpty 와 같은 기준)
+       */
+      clipboardTextSerializer: (slice) =>
+        slice.content
+          .textBetween(0, slice.content.size, '\n', (leaf) =>
+            leaf.type.name === 'hardBreak' ? '\n' : '',
+          )
+          .replace(/\n{3,}/g, '\n\n')
+          .replace(/^\n+/, '')
+          .replace(/\n+$/, ''),
       // 키보드 흐름
       //   제목에서  Enter = 다음 할 일 · Shift+Enter = 하위 항목 추가
       //   하위에서  Enter = 다음 하위 항목 · 빈 하위에서 Enter = 목록을 빠져나가 다음 할 일
