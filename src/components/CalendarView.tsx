@@ -5,7 +5,6 @@ import { addDays, dayLabel, daysBetween, localTodayStr, monthGrid, strToDate } f
 import {
   EVENT_KINDS,
   dayNoLabel,
-  eventDday,
   kindOf,
   layoutMonth,
   nthLabel,
@@ -14,8 +13,6 @@ import {
   rangeLabel,
   spanLabel,
   timeLabel,
-  upcoming,
-  type EventOccurrence,
 } from '../lib/event';
 import { parseEventLine, rangeToText } from '../lib/parseEvent';
 import type { CalEvent, EventKind } from '../lib/types';
@@ -29,9 +26,6 @@ function shortDay(s: string): string {
   const d = strToDate(s);
   return `${d.getMonth() + 1}/${d.getDate()}(${wdFmt.format(d)})`;
 }
-
-/** 다가오는 일정을 몇 일치까지 볼지. */
-const UPCOMING_DAYS = 60;
 
 /** 달력 한 칸에 제목을 몇 줄까지 보여줄지. 넘치면 `+N`. */
 const CELL_LINES = 3;
@@ -163,7 +157,6 @@ export function CalendarView({ userId }: { userId: string }) {
   }, [events, grid, holidays]);
 
   const dayList = useMemo(() => occurrencesOn(events, picked), [events, picked]);
-  const soon = useMemo(() => upcoming(events, UPCOMING_DAYS, todayStr), [events, todayStr]);
 
   // 끌어서 고르는 중이거나, 입력창에 적은 기간을 달력에 칠한다 (적는 대로 달력이 따라 칠해진다)
   const sel = useMemo(() => {
@@ -221,38 +214,9 @@ export function CalendarView({ userId }: { userId: string }) {
     setPicked(todayStr);
   }
 
-  /** 다가오는 목록에서 회차를 누르면 그 달·그 날로 이동. */
-  function jumpTo(o: EventOccurrence) {
-    const d = strToDate(o.date);
-    setYear(d.getFullYear());
-    setMonth0(d.getMonth());
-    setPicked(o.date);
-  }
-
   return (
     <div className="cal">
       {error && <p className="msg error">{error}</p>}
-
-      {soon.length > 0 && (
-        <div className="cal-soon">
-          <p className="cal-soon-label">다가오는 일정</p>
-          <div className="cal-soon-list">
-            {soon.slice(0, 6).map((o) => (
-              <button
-                key={`${o.event.id}:${o.date}`}
-                type="button"
-                className={`cal-soon-item${o.date <= todayStr && todayStr <= o.endDate ? ' now' : ''}`}
-                onClick={() => jumpTo(o)}
-              >
-                <span className="cal-soon-dday">{eventDday(o, todayStr)}</span>
-                <KindIcon kind={o.event.kind} size={12} />
-                <span className="cal-soon-title">{o.event.title}</span>
-                {nthLabel(o) && <span className="cal-soon-nth">{nthLabel(o)}</span>}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       <div className="cal-head">
         <button type="button" className="cal-nav" onClick={() => shiftMonth(-1)} aria-label="이전 달">

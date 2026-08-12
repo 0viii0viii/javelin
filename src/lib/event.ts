@@ -1,4 +1,4 @@
-import { addDays, dateToStr, daysBetween, localTodayStr, strToDate } from './date';
+import { addDays, dateToStr, daysBetween, strToDate } from './date';
 import type { CalEvent, EventKind } from './types';
 
 /**
@@ -245,15 +245,6 @@ export function layoutMonth(
   return out;
 }
 
-/** 오늘 이후로 다가오는 회차 — 오늘 진행 중인 것도 포함한다. */
-export function upcoming(
-  events: CalEvent[],
-  days: number,
-  todayStr = localTodayStr(),
-): EventOccurrence[] {
-  return occurrencesBetween(events, todayStr, addDays(todayStr, days));
-}
-
 /**
  * 기간 라벨 — 여행은 '3박 4일', 나머지는 '4일간'. 하루짜리면 빈 문자열.
  * 끝나는 날이 시작일보다 앞서면(입력 중) 비워둔다.
@@ -276,15 +267,6 @@ export function rangeLabel(o: EventOccurrence): string {
   if (o.endDate === o.date) return '';
   const md = (s: string) => s.slice(5).replace('-', '/');
   return `${md(o.date)} ~ ${md(o.endDate)}`;
-}
-
-/** 남은 날짜 배지. 오늘/내일은 말로, 나머지는 D-n. 진행 중인 여러 날 일정은 'N일차'. */
-export function eventDday(o: EventOccurrence, todayStr = localTodayStr()): string {
-  if (o.date <= todayStr && todayStr <= o.endDate) return dayNoLabel(o, todayStr) || '오늘';
-  const diff = daysBetween(o.date, todayStr);
-  if (diff === 1) return '내일';
-  if (diff > 0) return `D-${diff}`;
-  return `D+${-diff}`;
 }
 
 /** 기념일 회차 표시 — 원년으로부터 몇 해가 지났는지. 원년(nth 0)엔 붙이지 않는다. */
