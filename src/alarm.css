@@ -1,22 +1,24 @@
 /* 화면 정중앙에 뜨는 알람 창 (투명 배경 + 콘솔 카드) */
+/* 파이터 모드가 기본. 앱이 창을 띄울 때 ?theme=light 를 붙이면 팔라딘으로 바뀐다 (alarm.tsx 참고) */
 :root {
-  --card: #101215;
-  --card-line: #2c3a18;
-  --ink: #e9eaec;
-  --meta: #5c626b;
-  --accent: #b8f24a;
-  --accent-ink: #0b0c0e;
-  --shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.85);
+  --card: #0a0d12;
+  --card-line: #28323f;
+  --ink: #e9eff5;
+  --meta: #61707f;
+  --accent: #e5c264;
+  --accent-ink: #0a0d12;
+  /* 그림자 대신 헤어라인. 떠 있는 창이라 테두리는 한 단계 밝은 --card-line 을 쓴다 */
+  --shadow: none;
 }
 
 [data-theme='light'] {
-  --card: #ffffff;
-  --card-line: #bfddd3;
-  --ink: #14171a;
-  --meta: #8a9199;
-  --accent: #17715c;
-  --accent-ink: #ffffff;
-  --shadow: 0 26px 64px -18px rgba(16, 24, 40, 0.42);
+  --card: #fbfcfe;
+  --card-line: #cdd6e0;
+  --ink: #0d1218;
+  --meta: #7b8794;
+  --accent: #96741a;
+  --accent-ink: #fbfcfe;
+  --shadow: none;
 }
 
 * {
@@ -51,11 +53,10 @@ body {
   gap: 12px;
   padding: 24px 30px;
   text-align: center;
-  font-family: 'Pretendard Variable', Pretendard, -apple-system, system-ui, sans-serif;
+  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
   color: var(--ink);
   background: var(--card);
   border: 1px solid var(--card-line);
-  border-radius: 14px;
   box-shadow: var(--shadow);
   animation: pop 0.26s cubic-bezier(0.2, 1.2, 0.4, 1);
 }
@@ -104,7 +105,7 @@ body {
 
 .alarm-meta {
   margin: 0;
-  font-family: 'DM Mono', ui-monospace, Menlo, monospace;
+  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
   font-size: 13px;
   color: var(--meta);
 }
@@ -123,7 +124,6 @@ body {
   color: var(--ink);
   background: none;
   border: 1px solid var(--card-line);
-  border-radius: 6px;
   cursor: pointer;
   transition: background 0.15s ease;
 }
@@ -140,7 +140,6 @@ body {
   color: var(--accent-ink);
   background: var(--accent);
   border: none;
-  border-radius: 6px;
   cursor: pointer;
   transition: transform 0.12s ease, filter 0.15s ease;
 }

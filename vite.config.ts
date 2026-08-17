@@ -32,8 +32,8 @@ export default defineConfig(async () => ({
               start_url: base,
               scope: base,
               display: "standalone",
-              background_color: "#0b0c0e",
-              theme_color: "#0b0c0e",
+              background_color: "#0a0d12",
+              theme_color: "#0a0d12",
               icons: [
                 { src: "icon-192.png", sizes: "128x128", type: "image/png" },
                 { src: "icon-512.png", sizes: "512x512", type: "image/png" },

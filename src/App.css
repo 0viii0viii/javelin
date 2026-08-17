@@ -1,6 +1,14 @@
-/* ===================== Carbon — 야간 콘솔 =====================
-   다크 셸은 공통이고, 테마는 강조색만 바꾼다(터미널 컬러 스킴).
-   값·시각·태그처럼 한 글자씩 확인해야 하는 곳에만 모노스페이스를 쓴다. */
+/* ===================== 황제드라몬 =====================
+   기본은 파이터(검은 갑옷), [data-theme='light'] 가 팔라딘(흰 갑옷).
+
+   색은 넷뿐이고 각자 맡은 일이 있다. 섞으면 의미를 잃는다.
+     금색   구조 — 탭·섹션 제목·개수·주 버튼·열린 상태
+     하늘색 목적지 — URL·링크·입력 포커스
+     붉은색 되돌릴 수 없는 것 — 삭제·오류. 마감이 급하다고 붉어지지 않는다
+     무채색 나머지 전부
+
+   형태 규칙: 모서리 반경 0, 그림자 없음(대신 1px 헤어라인), 글자는 전부 모노스페이스.
+   일정 종류·업무/일상 공간은 색이 아니라 아이콘 모양과 테두리로 구분한다. */
 :root {
   /* 노치·다이나믹 아일랜드·홈 인디케이터 등 OS 가 알려주는 안전 영역.
      브라우저 탭에서는 0 이고, 홈 화면 PWA(standalone)에서만 값이 잡힌다. */
@@ -9,55 +17,73 @@
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
 
-  --bg: #0b0c0e;
-  --panel: #101215;
-  --panel-2: #15181c;
-  --hover: #0f1216;
-  --ink: #e9eaec;
-  --soft: #8e949e;
-  --faint: #5c626b;
-  --line: #1d2026;
-  --line-2: #282d34;
-  --line-3: #3a4048;
-  --line-soft: #16191e;
-  --field: #0e1013;
-  --field-2: #0b0d10;
-  --raise: #1b1f25;
+  /* ── 파이터 모드 (다크) — 여기가 팔레트의 원본이다 ── */
+  --bg: #0a0d12;
+  --fg: #e9eff5;
+  --dim: #61707f;
+  --line: #1b222c;
+  --rail: #28323f;
+  --hover: #121822;
+  --field: #111720;
+  --gold: #e5c264;
+  --sky: #6cc4f2;
+  --btn: #e5c264;
+  --btn-fg: #0a0d12;
+  --danger: #f2867a;
+  --overlay: rgba(10, 13, 18, 0.72);
+
+  /*
+   * 아래는 전부 위 토큰의 별칭이다.
+   * 기존 이름을 살려두면 4천 줄을 한 번에 갈아엎지 않아도 색이 따라온다.
+   * var() 는 쓰이는 순간에 풀리므로, 팔라딘 블록이 원본 토큰만 다시 잡으면 별칭도 같이 바뀐다.
+   */
+  --ink: var(--fg);
+  --soft: var(--dim);
+  --faint: var(--dim); /* 원래 3단계였던 글자 밝기가 2단계로 접힌다 — 테마엔 fg·dim 뿐이다 */
+  --panel: var(--bg); /* 배경색으로 카드를 띄우지 않는다. 경계는 헤어라인이 만든다 */
+  --panel-2: var(--hover);
+  --line-2: var(--rail);
+  --line-3: var(--rail);
+  --line-soft: var(--line);
+  --field-2: var(--field);
+  --raise: var(--bg);
   --raise-shadow: none;
-  --segment: #0e1013;
-  --check-line: #363c45;
-  --code-bg: #171a1f;
-  --scroll: #22262c;
-  --scroll-hover: #2f343c;
-  --overlay: rgba(5, 6, 7, 0.66);
-  --shadow-pop: 0 20px 46px -14px rgba(0, 0, 0, 0.8);
-  --shadow-modal: 0 30px 70px -18px rgba(0, 0, 0, 0.85);
+  --segment: var(--field);
+  --check-line: var(--rail);
+  --code-bg: var(--field);
+  --scroll: var(--rail);
+  --scroll-hover: var(--dim);
+  --shadow-pop: none; /* 터미널에는 z축이 없다 */
+  --shadow-modal: none;
 
-  --accent: #b8f24a;
-  --accent-ink: #0b0c0e;
-  --accent-bg: #131a0b;
-  --accent-line: #2c3a18;
+  --accent: var(--gold);
+  --accent-ink: var(--btn-fg);
+  --accent-bg: transparent;
+  --accent-line: var(--gold);
 
-  --link: #6fd7de;
-  --link-hover: #a6ecf1;
+  --link: var(--sky);
+  --link-hover: var(--sky);
 
-  --work: #6ba8ff;
-  --work-hover: #a3c9ff;
-  --work-bg: #0e141c;
-  --work-line: #24303f;
-  --life: #5fd3a0;
-  --life-bg: #0b1712;
-  --life-line: #1e3a2e;
-  --red: #ff6b5b;
-  --red-bg: #1a0f0d;
-  --red-line: #3b221e;
-  --amber: #f5b544;
-  --amber-bg: #15120b;
-  --amber-line: #2e2617;
+  /* 업무/일상, 경고 색은 걷어낸다 — 구분은 글자·테두리·아이콘 모양이 맡는다 */
+  --work: var(--fg);
+  --work-hover: var(--gold);
+  --work-bg: transparent;
+  --work-line: var(--line);
+  --life: var(--fg);
+  --life-bg: transparent;
+  --life-line: var(--line);
+  --red: var(--danger); /* 삭제·오류에만 남는다 (마감·공휴일은 무채색으로 옮겼다) */
+  --red-bg: transparent;
+  --red-line: var(--line);
+  --amber: var(--dim);
+  --amber-bg: transparent;
+  --amber-line: var(--line);
 
-  --font-ui: 'Pretendard Variable', Pretendard, -apple-system, 'Apple SD Gothic Neo', system-ui,
-    sans-serif;
-  --font-mono: 'DM Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* 한글 폰트를 generic monospace 보다 앞에 둔다.
+     안 그러면 한글이 플랫폼 대체 폰트로 떨어져 굵기와 크기가 줄마다 튄다. */
+  --font-ui: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo',
+    monospace;
+  --font-mono: var(--font-ui);
 
   color: var(--ink);
   background: var(--bg);
@@ -66,53 +92,22 @@
   color-scheme: dark;
 }
 
-/* ===================== 라이트 테마 ===================== */
+/* ===================== 팔라딘 모드 (라이트) =====================
+   원본 토큰만 다시 잡는다. 별칭은 건드릴 필요가 없다. */
 [data-theme='light'] {
-  --bg: #f7f8f9;
-  --panel: #ffffff;
-  --panel-2: #f1f3f5;
-  --hover: #f0f2f4;
-  --ink: #14171a;
-  --soft: #575e66;
-  --faint: #8a9199;
-  --line: #e4e7eb;
-  --line-2: #d9dee4;
-  --line-3: #c2c9d1;
-  --line-soft: #eef0f3;
-  --field: #ffffff;
-  --field-2: #ffffff;
-  --raise: #ffffff;
-  --raise-shadow: 0 1px 2px rgba(16, 24, 40, 0.09);
-  --segment: #edeff2;
-  --check-line: #b9bfc7;
-  --code-bg: #f0f2f4;
-  --scroll: #ced4db;
-  --scroll-hover: #b6bec7;
-  --overlay: rgba(20, 26, 33, 0.32);
-  --shadow-pop: 0 14px 34px -12px rgba(16, 24, 40, 0.28);
-  --shadow-modal: 0 24px 56px -16px rgba(16, 24, 40, 0.34);
-
-  --accent: #17715c;
-  --accent-ink: #ffffff;
-  --accent-bg: #eaf6f1;
-  --accent-line: #bfddd3;
-
-  --link: #12707e;
-  --link-hover: #0b5560;
-
-  --work: #2f5fa8;
-  --work-hover: #24487e;
-  --work-bg: #eef4fc;
-  --work-line: #cfdcee;
-  --life: #2e7d5b;
-  --life-bg: #ecf6f1;
-  --life-line: #c6e2d5;
-  --red: #c2402c;
-  --red-bg: #fdf1ee;
-  --red-line: #f0d2cb;
-  --amber: #9a6206;
-  --amber-bg: #fcf6e9;
-  --amber-line: #ebdfc4;
+  --bg: #fbfcfe;
+  --fg: #0d1218;
+  --dim: #7b8794;
+  --line: #e1e7ee;
+  --rail: #cdd6e0;
+  --hover: #f1f5f9;
+  --field: #f4f7fa;
+  --gold: #96741a;
+  --sky: #0f72ad;
+  --btn: #0d1218; /* 라이트에서는 검정이 주 버튼, 다크에서는 금색 */
+  --btn-fg: #fbfcfe;
+  --danger: #b3261e;
+  --overlay: rgba(13, 18, 24, 0.32);
 
   color-scheme: light;
 }
@@ -140,7 +135,6 @@ body {
 ::-webkit-scrollbar-thumb {
   background: var(--scroll);
   border: 3px solid var(--bg);
-  border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
@@ -162,27 +156,14 @@ body {
   align-items: center;
   gap: 6px;
   padding: 3px 8px;
-  border-radius: 5px;
-  background: var(--ctx-bg);
-  border: 1px solid var(--ctx-line);
+  background: none;
+  border: 1px solid var(--accent-line);
   font-family: var(--font-ui);
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--ctx-color);
+  color: var(--accent);
   cursor: pointer;
   transition: background 0.15s ease;
-}
-
-.ctx-switch.ctx-work {
-  --ctx-color: var(--work);
-  --ctx-bg: var(--work-bg);
-  --ctx-line: var(--work-line);
-}
-
-.ctx-switch.ctx-life {
-  --ctx-color: var(--life);
-  --ctx-bg: var(--life-bg);
-  --ctx-line: var(--life-line);
 }
 
 .ctx-switch:hover {
@@ -192,9 +173,7 @@ body {
 .ctx-dot {
   width: 5px;
   height: 5px;
-  border-radius: 50%;
   background: currentColor;
-  box-shadow: 0 0 7px currentColor;
 }
 
 .ctx-swap {
@@ -213,7 +192,6 @@ body {
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border-radius: 6px;
   background: var(--segment);
   border: 1px solid var(--line);
 }
@@ -225,7 +203,6 @@ body {
   background: none;
   border: none;
   padding: 4px 11px;
-  border-radius: 4px;
   cursor: pointer;
   transition: color 0.15s ease, background 0.15s ease;
 }
@@ -258,7 +235,6 @@ body {
   place-content: center;
   background: var(--field);
   border: 1px solid var(--line);
-  border-radius: 6px;
   color: var(--faint);
   cursor: pointer;
   padding: 5px;
@@ -281,7 +257,6 @@ body {
   place-content: center;
   background: var(--field);
   border: 1px solid var(--line);
-  border-radius: 6px;
   color: var(--faint);
   cursor: pointer;
   padding: 5px;
@@ -300,9 +275,7 @@ body {
   right: 2px;
   width: 6px;
   height: 6px;
-  border-radius: 50%;
-  background: var(--amber);
-  box-shadow: 0 0 0 2px var(--field);
+  background: var(--accent);
 }
 
 /* 드롭다운 */
@@ -315,7 +288,6 @@ body {
   padding: 6px;
   background: var(--panel);
   border: 1px solid var(--line-2);
-  border-radius: 9px;
   box-shadow: var(--shadow-pop);
 }
 
@@ -333,7 +305,6 @@ body {
   padding: 8px 9px;
   background: none;
   border: none;
-  border-radius: 6px;
   cursor: pointer;
   font-family: var(--font-ui);
   font-size: 13px;
@@ -359,7 +330,7 @@ body {
 }
 
 .menu-icon.hot {
-  color: var(--amber);
+  color: var(--accent);
 }
 
 .menu-row:hover .menu-icon {
@@ -383,13 +354,9 @@ body {
   color: var(--ink);
 }
 
-.menu-value.ctx-work {
-  color: var(--work);
-}
 
-.menu-value.ctx-life {
-  color: var(--life);
-}
+
+
 
 .menu-swap {
   font-size: 11px;
@@ -399,10 +366,9 @@ body {
 .menu-count {
   font-family: var(--font-mono);
   font-size: 10.5px;
-  color: var(--amber);
-  background: var(--amber-bg);
-  border: 1px solid var(--amber-line);
-  border-radius: 3px;
+  color: var(--accent);
+  background: none;
+  border: 1px solid var(--line-2);
   padding: 1px 5px;
 }
 
@@ -411,12 +377,11 @@ body {
   font-size: 10.5px;
   color: var(--soft);
   border: 1px solid var(--line-2);
-  border-radius: 4px;
   padding: 1px 5px;
 }
 
 .menu-icon.warn {
-  color: var(--red);
+  color: var(--soft);
 }
 
 .menu-arrow {
@@ -441,7 +406,6 @@ body {
   width: 28px;
   height: 16px;
   flex-shrink: 0;
-  border-radius: 999px;
   background: var(--line-2);
   transition: background 0.16s ease;
 }
@@ -453,7 +417,6 @@ body {
   left: 2px;
   width: 12px;
   height: 12px;
-  border-radius: 50%;
   background: var(--faint);
   transition: transform 0.16s ease, background 0.16s ease;
 }
@@ -491,7 +454,6 @@ body {
   line-height: 1;
   padding: 0 6px;
   cursor: pointer;
-  border-radius: 4px;
 }
 
 .pane-back:hover {
@@ -517,7 +479,6 @@ body {
   gap: 2px;
   padding: 2px;
   margin-bottom: 12px;
-  border-radius: 6px;
   background: var(--segment);
   border: 1px solid var(--line);
 }
@@ -530,7 +491,6 @@ body {
   color: var(--faint);
   background: none;
   border: none;
-  border-radius: 4px;
   cursor: pointer;
   transition: color 0.15s ease, background 0.15s ease;
 }
@@ -627,7 +587,8 @@ body {
 }
 
 .alarm-when.bad {
-  color: var(--red);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .alarm-presets {
@@ -643,7 +604,6 @@ body {
   color: var(--soft);
   background: none;
   border: 1px solid var(--line-2);
-  border-radius: 4px;
   cursor: pointer;
   transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
@@ -669,7 +629,6 @@ body {
 
 .alarm-cal .cal-cell {
   aspect-ratio: 1;
-  border-radius: 5px;
 }
 
 .alarm-cal .cal-cell:disabled {
@@ -705,7 +664,6 @@ body {
 .alarm-mm {
   width: 42px;
   border: 1px solid var(--line-2);
-  border-radius: 5px;
   background: var(--field-2);
   font-family: var(--font-mono);
   font-size: 17px;
@@ -731,7 +689,6 @@ body {
   width: 100%;
   margin-top: 11px;
   border: 1px solid var(--line-2);
-  border-radius: 5px;
   background: var(--field-2);
   font-family: var(--font-ui);
   font-size: 13px;
@@ -758,7 +715,6 @@ body {
   color: var(--accent-ink);
   background: var(--accent);
   border: none;
-  border-radius: 5px;
   cursor: pointer;
   transition: filter 0.15s ease;
 }
@@ -842,7 +798,6 @@ body {
   line-height: 1;
   cursor: pointer;
   padding: 2px 8px;
-  border-radius: 4px;
 }
 
 .cal-nav:hover {
@@ -887,7 +842,6 @@ body {
   overflow: hidden;
   background: none;
   border: none;
-  border-radius: 5px;
   cursor: pointer;
   color: var(--soft);
   font-family: var(--font-mono);
@@ -898,15 +852,17 @@ body {
   background: var(--panel-2);
 }
 
-/* 주말 — 일요일 빨강, 토요일 파랑 (달력 관례) */
+/*
+ * 주말 — 달력 관례는 일요일 빨강·토요일 파랑이지만 여기선 둘 다 무채색이다.
+ * 붉은색은 되돌릴 수 없는 동작에만 남겼고, 파랑은 팔레트에 없다.
+ * 쉬는 날은 굵기로, 평일은 기본 밝기로 구분한다.
+ */
 .cal-wd.sun,
-.cal-cell.sun .cal-day {
-  color: var(--red);
-}
-
+.cal-cell.sun .cal-day,
 .cal-wd.sat,
 .cal-cell.sat .cal-day {
-  color: var(--work);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 .cal-cell.outside .cal-day {
@@ -920,12 +876,10 @@ body {
   opacity: 0.45;
 }
 
-.cal-cell.outside.sun .cal-day {
-  color: var(--red);
-}
-
+.cal-cell.outside.sun .cal-day,
 .cal-cell.outside.sat .cal-day {
-  color: var(--work);
+  color: var(--faint);
+  font-weight: 600;
 }
 
 /* 칸이 커지면서 배경을 통째로 칠하면 너무 요란하다 — 날짜 숫자만 알약으로.
@@ -941,7 +895,6 @@ body {
   align-self: flex-start;
   min-width: 17px;
   padding: 2px 4px;
-  border-radius: 4px;
   font-size: 11.5px;
   line-height: 1;
   text-align: center;
@@ -952,28 +905,19 @@ body {
   flex-shrink: 0;
 }
 
-.k-event {
-  color: var(--soft);
-}
-
-.k-birthday {
-  color: var(--red);
-}
-
-.k-anniversary {
-  color: var(--accent);
-}
-
-.k-trip {
-  color: var(--link);
-}
-
-.k-meeting {
-  color: var(--work);
-}
-
+/*
+ * 일정 종류 여섯 가지 — 예전엔 종류마다 색이 달랐다.
+ * 이 팔레트에는 그만한 색이 없고, 있어도 색의 역할(구조·목적지·삭제)을 흐린다.
+ * 아이콘 모양(k-icon 의 SVG)이 이미 종류를 구분하므로 색은 하나로 통일한다.
+ * 흑백으로 인쇄해도 읽히고, 종류가 더 늘어도 팔레트가 무너지지 않는다.
+ */
+.k-event,
+.k-birthday,
+.k-anniversary,
+.k-trip,
+.k-meeting,
 .k-deadline {
-  color: var(--amber);
+  color: var(--soft);
 }
 
 /* 일정 있는 날 — 날짜 아래에 종류 아이콘을 최대 3개 */
@@ -996,7 +940,6 @@ body {
   min-width: 0;
   height: 13px;
   padding: 0 3px 0 5px;
-  border-radius: 3px;
   font-family: var(--font-ui);
   font-size: 9.5px;
   line-height: 1.4;
@@ -1035,7 +978,8 @@ body {
 
 /* 공휴일은 내 일정이 아니므로 아이콘 없이, 색으로만 구분한다 */
 .cal-holiday .cal-chip-t {
-  color: var(--red);
+  color: var(--ink);
+  font-weight: 600;
 }
 
 /* 쉬는 날이 아닌 기념일(제헌절)은 빨갛게 칠하지 않는다 */
@@ -1059,7 +1003,8 @@ body {
 
 .cal-cell.picked {
   background: var(--panel-2);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  outline: 1px solid var(--gold);
+  outline-offset: -1px;
 }
 
 /* 끌어서 고르는 중인 구간 */
@@ -1069,7 +1014,8 @@ body {
 
 .cal-cell.in-range {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
+  outline: 1px solid var(--gold);
+  outline-offset: -1px;
 }
 
 /* ── 한 줄 입력 (일정 적기) ──
@@ -1084,7 +1030,6 @@ body {
   padding: 7px 10px;
   background: var(--field-2);
   border: 1px solid var(--line-2);
-  border-radius: 6px;
   color: var(--ink);
   font-family: var(--font-ui);
   font-size: 12.5px;
@@ -1135,7 +1080,6 @@ body {
   padding: 2px 7px;
   background: none;
   border: 1px solid var(--line-2);
-  border-radius: 20px;
   color: var(--soft);
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -1210,7 +1154,6 @@ body {
   flex-shrink: 0;
   background: none;
   border: 1px solid var(--line-2);
-  border-radius: 4px;
   color: var(--soft);
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -1257,7 +1200,6 @@ body {
   padding: 7px;
   background: none;
   border: none;
-  border-radius: 5px;
   text-align: left;
   cursor: pointer;
   color: var(--ink);
@@ -1298,9 +1240,8 @@ body {
 }
 
 .badge.cal-badge.holiday {
-  color: var(--red);
-  border-color: var(--red-line);
-  background: var(--red-bg);
+  color: var(--ink);
+  font-weight: 600;
   margin-top: 0;
 }
 
@@ -1331,7 +1272,6 @@ body {
   margin: 4px 0;
   background: var(--panel);
   border: 1px solid var(--line-2);
-  border-radius: 7px;
 }
 
 .cal-f-title,
@@ -1375,7 +1315,6 @@ body {
   padding: 3px 8px 3px 6px;
   background: none;
   border: 1px solid var(--line-2);
-  border-radius: 20px;
   color: var(--faint);
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -1410,7 +1349,6 @@ body {
 .cal-f-time {
   background: var(--field-2);
   border: 1px solid var(--line-2);
-  border-radius: 4px;
   color: var(--ink);
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -1433,7 +1371,6 @@ body {
 /* 며칠짜리인지 바로 보이게 — '3박 4일' */
 .cal-f-span {
   padding: 2px 6px;
-  border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 16%, transparent);
   color: var(--ink);
   font-family: var(--font-mono);
@@ -1492,7 +1429,6 @@ body {
 .cal-f-save,
 .cal-f-cancel,
 .cal-f-del {
-  border-radius: 4px;
   font-family: var(--font-mono);
   font-size: 11px;
   padding: 4px 11px;
@@ -1598,7 +1534,6 @@ body {
   gap: 11px;
   padding: 9px 8px;
   margin: 0 -8px;
-  border-radius: 5px;
   opacity: 0;
   animation: rise 0.32s ease forwards;
   animation-delay: calc(var(--i, 0) * 32ms);
@@ -1627,7 +1562,6 @@ body {
   margin-top: 3px;
   flex-shrink: 0;
   border: 1px solid var(--check-line);
-  border-radius: 3px;
   background: var(--field-2);
   cursor: pointer;
   position: relative;
@@ -1704,7 +1638,6 @@ body {
   font-family: var(--font-mono);
   background: var(--code-bg);
   padding: 0.08em 0.35em;
-  border-radius: 3px;
   font-size: 0.9em;
   color: var(--accent);
 }
@@ -1745,7 +1678,6 @@ body {
   width: 13px;
   height: 13px;
   margin-top: 3px;
-  border-radius: 3px;
 }
 
 .item-body ul[data-type='taskList'] input[type='checkbox']::after {
@@ -1828,17 +1760,17 @@ body {
   display: contents;
 }
 
-/* 이월 칩 */
+/* 이월 칩 — 배지의 바탕이 되는 규칙.
+   이월은 '못 끝냈다'는 사실일 뿐 되돌릴 수 없는 일이 아니므로 붉게 칠하지 않는다. */
 .badge {
   flex-shrink: 0;
   margin-top: 2px;
   font-family: var(--font-mono);
   font-size: 9.5px;
-  color: var(--red);
+  color: var(--soft);
   padding: 2px 5px;
-  border: 1px solid var(--red-line);
-  background: var(--red-bg);
-  border-radius: 3px;
+  border: 1px solid var(--line-2);
+  background: none;
 }
 
 /* 항목 액션 */
@@ -1909,10 +1841,11 @@ body {
   background: var(--accent-bg);
 }
 
+/* 마감이 급하다고 붉어지지 않는다 — 글자를 진하게 해서 눈에 걸리게 한다 */
 .badge.due.urgent {
-  color: var(--red);
-  border-color: var(--red-line);
-  background: var(--red-bg);
+  color: var(--ink);
+  font-weight: 600;
+  border-color: var(--line-2);
 }
 
 /* 항목 일정 (알림·마감일·반복) */
@@ -1925,7 +1858,7 @@ body {
 
 .sched-btn.on {
   opacity: 1;
-  color: var(--amber);
+  color: var(--accent);
 }
 
 .sched-pop {
@@ -1937,7 +1870,6 @@ body {
   padding: 9px;
   background: var(--panel);
   border: 1px solid var(--line-2);
-  border-radius: 8px;
   box-shadow: var(--shadow-pop);
 }
 
@@ -1987,7 +1919,6 @@ body {
   color: var(--soft);
   background: none;
   border: 1px solid var(--line-2);
-  border-radius: 4px;
   cursor: pointer;
   transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
 }
@@ -2042,7 +1973,6 @@ body {
   color: var(--accent-ink);
   background: var(--accent);
   border: none;
-  border-radius: 4px;
   cursor: pointer;
 }
 
@@ -2069,7 +1999,6 @@ body {
   color: var(--ink);
   background: var(--field-2);
   border: 1px solid var(--line-2);
-  border-radius: 4px;
 }
 
 .sched-date:focus {
@@ -2087,7 +2016,7 @@ body {
 
 .remind-btn.on {
   opacity: 1;
-  color: var(--amber);
+  color: var(--accent);
 }
 
 .remind-at {
@@ -2108,7 +2037,6 @@ body {
   padding: 9px;
   background: var(--panel);
   border: 1px solid var(--line-2);
-  border-radius: 8px;
   box-shadow: var(--shadow-pop);
 }
 
@@ -2125,15 +2053,14 @@ body {
   color: var(--soft);
   background: none;
   border: 1px solid var(--line-2);
-  border-radius: 4px;
   cursor: pointer;
   transition: color 0.15s ease, border-color 0.15s ease;
 }
 
 .remind-preset:hover {
-  color: var(--amber);
-  border-color: var(--amber-line);
-  background: var(--amber-bg);
+  color: var(--accent);
+  border-color: var(--accent);
+  background: none;
 }
 
 .remind-time {
@@ -2162,7 +2089,6 @@ body {
   color: var(--accent-ink);
   background: var(--accent);
   border: none;
-  border-radius: 4px;
   cursor: pointer;
 }
 
@@ -2221,7 +2147,6 @@ body {
   cursor: grabbing;
   background: var(--panel-2);
   border: 1px solid var(--line-2);
-  border-radius: 6px;
   box-shadow: var(--shadow-pop);
 }
 
@@ -2315,7 +2240,6 @@ body {
   height: 26px;
   background: none;
   border: 1px solid transparent;
-  border-radius: 5px;
   font-size: 15px;
   line-height: 1;
   color: var(--faint);
@@ -2338,7 +2262,6 @@ body {
   padding: 8px;
   background: var(--panel);
   border: 1px solid var(--line-2);
-  border-radius: 8px;
   box-shadow: var(--shadow-pop);
 }
 
@@ -2368,7 +2291,6 @@ body {
   padding: 6px 6px;
   background: none;
   border: none;
-  border-radius: 4px;
   text-align: left;
   font-family: var(--font-ui);
   font-size: 12px;
@@ -2395,7 +2317,6 @@ body {
   margin-top: 10px;
   padding: 8px 10px;
   border: 1px solid var(--line);
-  border-radius: 5px;
   background: var(--panel);
 }
 
@@ -2413,17 +2334,12 @@ body {
   font-size: 10.5px;
   color: var(--ink);
   border: 1px solid var(--line-2);
-  border-radius: 3px;
   padding: 1px 5px;
 }
 
-.notes-space.ctx-work {
-  color: var(--work);
-}
 
-.notes-space.ctx-life {
-  color: var(--life);
-}
+
+
 
 .notes {
   min-height: 100vh;
@@ -2437,7 +2353,6 @@ body {
   min-width: 0;
   background: var(--field);
   border: 1px solid var(--line);
-  border-radius: 6px;
   font-family: var(--font-mono);
   font-size: 12px;
   color: var(--ink);
@@ -2459,7 +2374,6 @@ body {
   color: var(--soft);
   background: none;
   border: 1px solid var(--line-2);
-  border-radius: 3px;
   padding: 2px 7px;
   cursor: pointer;
   transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
@@ -2525,7 +2439,6 @@ body {
   width: min(560px, 100%);
   background: var(--panel);
   border: 1px solid var(--line-2);
-  border-radius: 10px;
   box-shadow: var(--shadow-modal);
   overflow: hidden;
 }
@@ -2564,32 +2477,25 @@ body {
   padding: 8px 10px;
   background: none;
   border: none;
-  border-radius: 6px;
+  /* 고른 줄에 붙는 금색 막대 자리를 미리 비워둔다 — 안 그러면 커서가 옮겨질 때마다 글이 2px 씩 밀린다 */
+  border-left: 2px solid transparent;
   text-align: left;
   cursor: pointer;
 }
 
 /* 고른 줄만 칠한다 — 마우스를 올려도 같은 줄이 고른 줄이 된다(커서가 하나뿐) */
 .qf-hit.on {
-  background: var(--accent-bg);
-  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--hover);
+  border-left-color: var(--gold);
 }
 
-.qf-dot {
+/* 결과가 어느 공간의 메모인지 — 색점 대신 글자로 적는다 (QuickFind.tsx 참고) */
+.qf-space {
   flex-shrink: 0;
-  align-self: center;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.qf-dot.ctx-work {
-  color: var(--work);
-}
-
-.qf-dot.ctx-life {
-  color: var(--life);
+  width: 26px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  color: var(--faint);
 }
 
 .qf-plus {
@@ -2667,7 +2573,6 @@ body {
   font-size: 9.5px;
   color: var(--soft);
   border: 1px solid var(--line-2);
-  border-radius: 3px;
   padding: 1px 4px;
 }
 
@@ -2766,6 +2671,8 @@ body {
   gap: 10px;
   padding: 8px 8px;
   border-bottom: 1px solid var(--line-soft);
+  /* 커서 막대 자리를 미리 비워둔다 (.qf-hit 과 같은 이유) */
+  border-left: 2px solid transparent;
   text-align: left;
   cursor: pointer;
   transition: background 0.12s ease;
@@ -2781,8 +2688,8 @@ body {
 
 /* 키보드로 고른 줄 — 왼쪽 선으로 짚어준다 (배경만으론 hover 와 구분이 안 된다) */
 .note-row.cursor {
-  background: var(--panel-2);
-  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--hover);
+  border-left-color: var(--gold);
 }
 
 .row-pin {
@@ -2963,7 +2870,6 @@ body {
 .note-elsewhere {
   background: none;
   border: 1px solid var(--accent-line);
-  border-radius: 4px;
   padding: 4px 10px;
   font-family: var(--font-mono);
   font-size: 11.5px;
@@ -2993,7 +2899,6 @@ body {
   overflow-y: auto;
   background: var(--panel);
   border: 1px solid var(--line-2);
-  border-radius: 10px;
   padding: 14px 16px 13px;
   box-shadow: var(--shadow-modal);
 }
@@ -3045,7 +2950,7 @@ body {
 }
 
 .note-close:hover {
-  color: var(--red);
+  color: var(--accent);
 }
 
 /* 다른 기기에서 바뀜 */
@@ -3057,7 +2962,6 @@ body {
   padding: 6px 9px;
   border: 1px solid var(--accent-line);
   background: var(--accent-bg);
-  border-radius: 5px;
   font-family: var(--font-mono);
   font-size: 10.5px;
   color: var(--soft);
@@ -3067,7 +2971,6 @@ body {
   margin-left: auto;
   background: none;
   border: 1px solid var(--accent-line);
-  border-radius: 3px;
   padding: 2px 8px;
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -3184,7 +3087,6 @@ body {
   flex-shrink: 0;
   background: none;
   border: 1px solid var(--line-2);
-  border-radius: 3px;
   padding: 2px 8px;
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -3269,7 +3171,6 @@ body {
 .trash-empty {
   background: none;
   border: 1px solid var(--line-2);
-  border-radius: 3px;
   padding: 2px 8px;
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -3339,7 +3240,6 @@ body {
   flex-shrink: 0;
   background: none;
   border: 1px solid var(--line-2);
-  border-radius: 3px;
   padding: 2px 8px;
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -3406,7 +3306,6 @@ body {
   width: 100%;
   margin-top: 10px;
   border: 1px solid var(--line-2);
-  border-radius: 5px;
   background: var(--field-2);
   font-family: var(--font-mono);
   font-size: 12px;
@@ -3477,7 +3376,6 @@ body {
   color: var(--ink);
   background: var(--field-2);
   border: 1px solid var(--line-2);
-  border-radius: 6px;
   cursor: pointer;
   transition: border-color 0.15s ease, color 0.15s ease;
 }
@@ -3514,7 +3412,6 @@ body {
   color: var(--soft);
   background: none;
   border: 1px solid var(--line-2);
-  border-radius: 6px;
   cursor: pointer;
 }
 
@@ -3546,7 +3443,6 @@ body {
   padding: 12px;
   background: var(--field-2);
   border: 1px solid var(--line-2);
-  border-radius: 7px;
   font-family: var(--font-mono);
   font-size: 16px;
   color: var(--ink);
@@ -3572,7 +3468,7 @@ body {
 }
 
 .hotkey-warn {
-  color: var(--red);
+  color: var(--soft);
 }
 
 .hotkey-ok {
@@ -3603,7 +3499,6 @@ body {
   color: var(--soft);
   background: none;
   border: 1px solid var(--line-2);
-  border-radius: 5px;
   cursor: pointer;
 }
 
@@ -3640,7 +3535,6 @@ body {
   padding: 8px 10px 8px 14px;
   background: var(--panel);
   border: 1px solid var(--line-2);
-  border-radius: 7px;
   box-shadow: var(--shadow-pop);
   font-family: var(--font-ui);
   font-size: 12.5px;
@@ -3707,7 +3601,6 @@ body {
 .auth input {
   width: 100%;
   border: 1px solid var(--line-2);
-  border-radius: 6px;
   background: var(--field);
   font-family: var(--font-ui);
   font-size: 14px;
@@ -3735,7 +3628,6 @@ body {
   color: var(--accent-ink);
   background: var(--accent);
   border: none;
-  border-radius: 6px;
   cursor: pointer;
   transition: filter 0.15s ease;
 }
@@ -3783,7 +3675,6 @@ body {
   background: var(--panel);
   border: 1px solid var(--line-2);
   color: var(--ink);
-  border-radius: 8px;
   box-shadow: var(--shadow-pop);
   font-family: var(--font-ui);
   font-size: 12.5px;
@@ -3805,7 +3696,6 @@ body {
   background: var(--accent);
   color: var(--accent-ink);
   border: none;
-  border-radius: 5px;
   padding: 5px 12px;
   font-family: var(--font-ui);
   font-size: 12.5px;
@@ -3869,7 +3759,6 @@ body {
 .loading-dots span {
   width: 6px;
   height: 6px;
-  border-radius: 50%;
   background: var(--accent);
   animation: loadingDot 1s ease-in-out infinite;
 }
@@ -4240,7 +4129,6 @@ body {
   padding: 5px;
   background: var(--panel);
   border: 1px solid var(--line-2);
-  border-radius: 7px;
   box-shadow: var(--shadow-pop);
 }
 

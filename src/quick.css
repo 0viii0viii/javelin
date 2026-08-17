@@ -1,12 +1,14 @@
 /* 전역 단축키로 뜨는 한 줄 입력창 (투명 배경 + 콘솔 바) */
+/* 파이터 모드 고정 — 별도 창이라 앱의 data-theme 이 닿지 않는다 */
 :root {
-  --bar: #101215;
-  --line: #2a2f36;
-  --ink: #e9eaec;
-  --faint: #5c626b;
-  --red: #ff6b5b;
-  --work: #6ba8ff;
-  --life: #5fd3a0;
+  --bar: #0a0d12;
+  --line: #28323f;
+  --ink: #e9eff5;
+  --faint: #61707f;
+  --red: #f2867a;
+  /* 업무·일상은 색으로 나누지 않는다 — 옆에 적힌 글자가 구분한다 */
+  --work: #e9eff5;
+  --life: #e9eff5;
 }
 
 * {
@@ -46,9 +48,7 @@ body {
   height: 56px;
   background: var(--bar);
   border: 1px solid var(--line);
-  border-radius: 12px;
-  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.85);
-  font-family: 'Pretendard Variable', Pretendard, -apple-system, system-ui, sans-serif;
+  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
   animation: pop 0.14s ease;
 }
 
@@ -71,7 +71,6 @@ body {
   font-size: 12px;
   font-weight: 600;
   padding: 4px 9px;
-  border-radius: 5px;
   border: 1px solid currentColor;
 }
 
@@ -90,7 +89,6 @@ body {
   font-size: 12px;
   font-weight: 600;
   padding: 4px 9px;
-  border-radius: 5px;
   border: 1px solid var(--line-2);
   background: none;
   color: var(--soft);
@@ -110,9 +108,7 @@ body {
 .quick-dot {
   width: 5px;
   height: 5px;
-  border-radius: 50%;
   background: currentColor;
-  box-shadow: 0 0 7px currentColor;
 }
 
 .quick-input {
@@ -136,7 +132,7 @@ body {
 
 .quick-hint {
   flex-shrink: 0;
-  font-family: 'DM Mono', ui-monospace, Menlo, monospace;
+  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
   font-size: 10.5px;
   color: var(--faint);
   white-space: nowrap;
@@ -153,9 +149,7 @@ body {
   padding: 4px;
   background: var(--bar);
   border: 1px solid var(--line);
-  border-radius: 10px;
-  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.85);
-  font-family: 'Pretendard Variable', Pretendard, -apple-system, system-ui, sans-serif;
+  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
 }
 
 .quick-hit {
@@ -167,7 +161,6 @@ body {
   padding: 0 8px;
   background: none;
   border: none;
-  border-radius: 6px;
   text-align: left;
   color: var(--ink);
   cursor: pointer;
@@ -182,7 +175,6 @@ body {
   align-self: center;
   width: 5px;
   height: 5px;
-  border-radius: 50%;
   background: currentColor;
 }
 
@@ -206,7 +198,7 @@ body {
 
 .quick-hit-label {
   flex-shrink: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
   font-size: 9.5px;
   color: var(--faint);
   white-space: nowrap;
@@ -215,7 +207,7 @@ body {
 .quick-hit-val {
   flex: 1;
   min-width: 0;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
   font-size: 11px;
   color: var(--faint);
   text-align: right;
