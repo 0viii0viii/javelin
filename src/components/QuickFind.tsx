@@ -149,7 +149,9 @@ export function QuickFind({
               onMouseEnter={() => setCursor(i)}
               onClick={() => void take(h)}
             >
-              <span className={`qf-dot ctx-${h.category}`} title={CONTEXT_LABEL[h.category]} />
+              {/* 예전엔 색점 하나로 공간을 알렸는데, 색을 걷어내면서 글자로 바꿨다.
+                  색만으로 정보를 나르면 흑백·색약에서 그냥 사라진다. */}
+              <span className="qf-space">{CONTEXT_LABEL[h.category]}</span>
               <span className="qf-title">{h.title || '제목 없음'}</span>
               {h.label && <span className="qf-label">{h.label}</span>}
               <span className={`qf-val${h.secret ? ' masked' : ''}`}>{h.display}</span>
