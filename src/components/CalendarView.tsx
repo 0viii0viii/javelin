@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEvents, type EventDraft } from '../hooks/useEvents';
+import type { Category } from '../lib/types';
 import { isDayOff, useHolidays } from '../hooks/useHolidays';
 import { addDays, dayLabel, daysBetween, localTodayStr, monthGrid, strToDate } from '../lib/date';
 import {
@@ -51,8 +52,8 @@ function KindIcon({ kind, size = 13 }: { kind?: string | null; size?: number }) 
   );
 }
 
-export function CalendarView({ userId }: { userId: string }) {
-  const { events, loading, error, add, update, remove } = useEvents(userId);
+export function CalendarView({ userId, context }: { userId: string; context: Category }) {
+  const { events, loading, error, add, update, remove } = useEvents(userId, context);
   const todayStr = localTodayStr();
   const today = strToDate(todayStr);
 

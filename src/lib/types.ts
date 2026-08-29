@@ -42,6 +42,7 @@ export interface CalEvent {
   yearly: boolean;
   kind: EventKind;
   note: string;
+  category: Category;
   created_at: string;
   updated_at: string;
 }
@@ -73,6 +74,7 @@ export interface PersonalInfo {
   lines: InfoLine[];
   pinned: boolean;
   used_at: string | null;
+  category: Category;
   created_at: string;
   updated_at: string;
 }

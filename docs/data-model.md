@@ -56,10 +56,10 @@ auth.users (Supabase 제공)
 | `yearly` | boolean | 매년 반복(생일·기념일) |
 | `kind` | text | `event`\|`birthday`\|`anniversary`\|`trip`\|`meeting`\|`deadline` |
 | `note` | text | |
+| `category` | text | `work` \| `life` |
 
-인덱스: `events_user_date_idx (user_id, date)`
+인덱스: `events_user_date_idx (user_id, category, date)`
 
-`category` 컬럼이 **없다** — 일정은 업무/일상을 나누지 않는다([architecture.md](architecture.md) 참고).
 반복 회차를 DB 에 행으로 만들지 않고 **클라이언트가 계산해서 펼친다**(`src/lib/event.ts`).
 
 ### `personal_info` · `personal_info_keys`
@@ -81,7 +81,9 @@ auth.users (Supabase 제공)
 | `used_at` | timestamptz? | 마지막으로 복사한 시각 — 자주 쓰는 걸 위로 올리는 데 쓴다 |
 | `created_at` / `updated_at` | timestamptz | |
 
-`category` 가 없다. 개인정보는 업무/일상을 나누지 않는다 — 일정과 같은 이유다.
+세 테이블 모두 `category` 를 갖는다 (`work` | `life`). 서버에서 거르지 않고
+**전부 받아온 뒤 클라이언트에서 거른다** — 어차피 통째로 받는 데이터라
+쿼리를 나누면 공간을 오갈 때마다 왕복만 늘어난다.
 
 줄 하나의 모양:
 

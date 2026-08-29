@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { createLock, openLock, encryptValue, decryptValue, type Lock } from '../lib/crypto';
-import type { PersonalInfo, InfoLine } from '../lib/types';
+import type { PersonalInfo, InfoLine, Category } from '../lib/types';
 
 /**
  * - `loading` 열쇠를 아직 못 읽었다
@@ -14,13 +14,13 @@ export type LockState = 'loading' | 'empty' | 'locked' | 'open';
 /**
  * 개인정보 카드.
  *
- * 카드는 많아야 수십 장이라 전부 받아두고 검색·정렬은 클라이언트에서 한다.
+ * 카드는 많아야 수십 장이라 전부 받아두고 검색·정렬·공간 구분은 클라이언트에서 한다.
  * 애초에 서버는 값을 읽지 못하므로 서버 쪽 검색이라는 선택지가 없다.
  *
  * DEK 는 **state 에만 둔다.** localStorage 에 넣으면 "앱 켠 뒤 한 번"이라는 잠금 정책이
  * 무너진다 — 디스크에 남는 순간 앱을 껐다 켜도 풀린 상태가 된다.
  */
-export function usePersonalInfo(userId: string) {
+export function usePersonalInfo(userId: string, context: Category) {
   const [items, setItems] = useState<PersonalInfo[]>([]);
   const [lockState, setLockState] = useState<LockState>('loading');
   const [dek, setDek] = useState<CryptoKey | null>(null);
@@ -107,10 +107,12 @@ export function usePersonalInfo(userId: string) {
     setLockState('locked');
   }, []);
 
+  const visible = useMemo(() => items.filter((c) => c.category === context), [items, context]);
+
   const add = useCallback(async (title: string): Promise<PersonalInfo | undefined> => {
     const { data, error } = await supabase
       .from('personal_info')
-      .insert({ title, lines: [] })
+      .insert({ title, lines: [], category: context })
       .select()
       .single();
     if (error) {
@@ -120,7 +122,7 @@ export function usePersonalInfo(userId: string) {
     const card = data as PersonalInfo;
     setItems((prev) => [card, ...prev]);
     return card;
-  }, []);
+  }, [context]);
 
   /**
    * 낙관적 갱신만 하고 재조회하지 않는다 — 제목·라벨·값은 사용자가 입력 중에 바뀌는 필드라
@@ -189,7 +191,7 @@ export function usePersonalInfo(userId: string) {
   );
 
   return {
-    items,
+    items: visible,
     lockState,
     error,
     setup,

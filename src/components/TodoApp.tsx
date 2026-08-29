@@ -49,7 +49,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const { context, setContext, view, setView } = useWorkspace();
   // 개인정보의 열쇠는 여기서 들고 있는다 — PersonalInfoView 는 탭을 벗어나면 언마운트되므로
   // 거기에 두면 '앱 켠 뒤 한 번'이 아니라 '탭 열 때마다'가 된다
-  const personal = usePersonalInfo(user.id);
+  const personal = usePersonalInfo(user.id, context);
   const [focusId, setFocusId] = useState<string | null>(null);
   const dayRefs = useRef(new Map<string, HTMLElement>());
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -252,7 +252,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
         )}
 
       {view === 'calendar' ? (
-        <CalendarView userId={user.id} />
+        <CalendarView userId={user.id} context={context} />
       ) : view === 'personal' ? (
         <PersonalInfoView {...personal} />
       ) : (

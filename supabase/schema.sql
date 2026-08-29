@@ -45,7 +45,7 @@ create index if not exists todos_user_idx on public.todos (user_id, done, target
 
 -- 일정 (캘린더 — 기념일·약속) --------------------------------------------------
 -- 할 일과 따로 두는 이유: 일정엔 완료·이월 개념이 없고, 기념일은 매년 돌아오며
--- 날짜가 지나도 사라지면 안 된다. 업무/일상 공간 구분도 두지 않는다(일정은 하나로).
+-- 날짜가 지나도 사라지면 안 된다.
 create table if not exists public.events (
   id         uuid primary key default gen_random_uuid(),
   user_id    uuid not null references auth.users(id) on delete cascade default auth.uid(),
@@ -57,6 +57,8 @@ create table if not exists public.events (
   kind       text not null default 'event'      -- 달력에 아이콘·색으로 구분해 표시
                check (kind in ('event','birthday','anniversary','trip','meeting','deadline')),
   note       text not null default '',
+  category   text not null default 'work'        -- 'work'(업무) | 'life'(일상)
+               check (category in ('work', 'life')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -73,7 +75,7 @@ create policy "events insert own" on public.events for insert with check (auth.u
 create policy "events update own" on public.events for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "events delete own" on public.events for delete using (auth.uid() = user_id);
 
-create index if not exists events_user_date_idx on public.events (user_id, date);
+create index if not exists events_user_date_idx on public.events (user_id, category, date);
 
 -- 개인정보 (계정·주소·계좌 — 꺼내 쓰는 값) ------------------------------------
 -- 옛 notes 를 백지에서 다시 설계한 것. 적어두는 곳이 아니라 꺼내 쓰는 곳이라
@@ -116,11 +118,11 @@ create table if not exists public.personal_info (
   lines      jsonb not null default '[]'::jsonb, -- [{id, label, value, masked}]
   pinned     boolean not null default false,
   used_at    timestamptz,                        -- 마지막으로 값을 꺼낸 시각 (정렬에 쓴다)
+  category   text not null default 'work'        -- 'work'(업무) | 'life'(일상)
+               check (category in ('work', 'life')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
--- category 컬럼이 없는 것은 의도다. 계정 하나를 업무·일상 중 어디에 넣을지
--- 고민하게 만드는 비용이 얻는 것보다 크다 (일정과 같은 판단).
 
 alter table public.personal_info enable row level security;
 
@@ -134,4 +136,5 @@ create policy "personal_info insert own" on public.personal_info for insert with
 create policy "personal_info update own" on public.personal_info for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
 create policy "personal_info delete own" on public.personal_info for delete using (auth.uid() = user_id);
 
-create index if not exists personal_info_user_idx on public.personal_info (user_id, pinned desc, used_at desc nulls last);
+create index if not exists personal_info_user_idx
+  on public.personal_info (user_id, category, pinned desc, used_at desc nulls last);
