@@ -42,37 +42,9 @@ create policy "delete own" on public.todos
 -- 조회 성능 --------------------------------------------------------------
 create index if not exists todos_user_idx on public.todos (user_id, done, target_date);
 
--- 노트 (영구 기록 — 포스트잇) ----------------------------------------------
-create table if not exists public.notes (
-  id         uuid primary key default gen_random_uuid(),
-  user_id    uuid not null references auth.users(id) on delete cascade default auth.uid(),
-  title      text not null default '',
-  content    text not null default '',           -- 레거시(구버전 tiptap html)
-  entries    jsonb not null default '[]'::jsonb, -- [{id, k, v, at}] — '키: 값' 줄 목록
-  tags       text[] not null default '{}',
-  category   text not null default 'work'        -- 'work'(업무) | 'life'(일상)
-               check (category in ('work', 'life')),
-  pinned     boolean not null default false,     -- 상단 고정
-  deleted_at timestamptz,                        -- 소프트 삭제(휴지통) — 되돌리기용
-  used_at    timestamptz,                        -- 마지막 열람·복사 시각 (정렬에 사용)
-  created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
-);
-
-alter table public.notes enable row level security;
-
-drop policy if exists "notes select own" on public.notes;
-drop policy if exists "notes insert own" on public.notes;
-drop policy if exists "notes update own" on public.notes;
-drop policy if exists "notes delete own" on public.notes;
-
-create policy "notes select own" on public.notes for select using (auth.uid() = user_id);
-create policy "notes insert own" on public.notes for insert with check (auth.uid() = user_id);
-create policy "notes update own" on public.notes for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
-create policy "notes delete own" on public.notes for delete using (auth.uid() = user_id);
-
-create index if not exists notes_live_idx
-  on public.notes (user_id, category, deleted_at, pinned, updated_at desc);
+-- 메모(notes) 는 재설계를 위해 이 파일에서 뺐다.
+-- ⚠️ 운영 DB 의 public.notes 테이블과 데이터는 그대로 남아 있다 (드롭하지 않았다).
+-- 새 설계가 정해지면 그때 마이그레이션하거나 드롭할 것.
 
 -- 일정 (캘린더 — 기념일·약속) --------------------------------------------------
 -- 할 일과 따로 두는 이유: 일정엔 완료·이월 개념이 없고, 기념일은 매년 돌아오며
