@@ -25,3 +25,12 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# 디자인 캔버스 — 시안은 작업용 스크래치다. 확정된 디자인은 src/theme.css 에 있고,
+# 목업을 커밋해두면 코드만 바뀌었을 때 낡은 쪽을 기준으로 읽게 된다.
+.design/
+
+# 워크트리(저장소 안의 저장소) · 이 기기에서만 쓰는 설정.
+# .claude/settings.json 처럼 팀이 공유할 파일은 나중에 커밋할 수 있게 통째로 막지는 않는다.
+.claude/worktrees/
+.claude/settings.local.json
