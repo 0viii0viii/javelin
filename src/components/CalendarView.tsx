@@ -517,40 +517,54 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
                 }}
               />
             ) : (
-              <button
-                type="button"
-                className="flex w-full items-center gap-2 py-2 text-left hover:bg-accent"
-                onClick={() => setEditing(o.event)}
-              >
-                <span className="w-11 shrink-0 text-2xs tabular-nums text-faint">
-                  {timeLabel(o.event)}
-                </span>
-                <KindIcon kind={o.event.kind} />
-                <span className="truncate text-base">{o.event.title}</span>
-                {o.event.yearly && (
-                  <span className="shrink-0 border border-rule px-1.5 py-px text-2xs text-muted-foreground">
-                    매년
+              // 삭제를 행 안에 두려면 행 자체가 버튼이면 안 된다 — 버튼 안의 버튼은 못 쓴다.
+              // 그래서 감싸는 요소를 div 로 두고, 여는 부분만 버튼으로 남긴다.
+              <div className="flex w-full items-center gap-2 hover:bg-accent">
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left"
+                  onClick={() => setEditing(o.event)}
+                >
+                  <span className="w-11 shrink-0 text-2xs tabular-nums text-faint">
+                    {timeLabel(o.event)}
                   </span>
-                )}
-                {nthLabel(o) && (
-                  <span className="shrink-0 border border-rule px-1.5 py-px text-2xs tabular-nums text-muted-foreground">
-                    {nthLabel(o)}
-                  </span>
-                )}
-                {o.endDate !== o.date && (
-                  <>
+                  <KindIcon kind={o.event.kind} />
+                  <span className="truncate text-base">{o.event.title}</span>
+                  {o.event.yearly && (
+                    <span className="shrink-0 border border-rule px-1.5 py-px text-2xs text-muted-foreground">
+                      매년
+                    </span>
+                  )}
+                  {nthLabel(o) && (
                     <span className="shrink-0 border border-rule px-1.5 py-px text-2xs tabular-nums text-muted-foreground">
-                      {rangeLabel(o)} · {spanLabel(o.date, o.endDate, o.event.kind)}
+                      {nthLabel(o)}
                     </span>
-                    <span className="shrink-0 text-2xs tabular-nums text-faint">
-                      {dayNoLabel(o, picked)}
-                    </span>
-                  </>
-                )}
-                {o.event.note && (
-                  <span className="truncate text-2xs text-faint">{o.event.note}</span>
-                )}
-              </button>
+                  )}
+                  {o.endDate !== o.date && (
+                    <>
+                      <span className="shrink-0 border border-rule px-1.5 py-px text-2xs tabular-nums text-muted-foreground">
+                        {rangeLabel(o)} · {spanLabel(o.date, o.endDate, o.event.kind)}
+                      </span>
+                      <span className="shrink-0 text-2xs tabular-nums text-faint">
+                        {dayNoLabel(o, picked)}
+                      </span>
+                    </>
+                  )}
+                  {o.event.note && (
+                    <span className="truncate text-2xs text-faint">{o.event.note}</span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="grid size-6 shrink-0 place-items-center text-faint hover:text-destructive"
+                  aria-label={`${o.event.title} 삭제`}
+                  onClick={() => void remove(o.event.id)}
+                >
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+                    <path d="M6 6l12 12M18 6L6 18" />
+                  </svg>
+                </button>
+              </div>
             )}
           </li>
         ))}
