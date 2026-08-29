@@ -173,7 +173,7 @@ RLS 는 **다른 사용자**로부터 지킨다. 지키지 못하는 것은 DB �
 |---|---|---|
 | `todo-theme` | 다크/라이트 | `src/lib/theme.ts` |
 | `todo.context` | 업무/일상 | `src/lib/category.ts` |
-| `todo.view` | 할 일/캘린더 | `src/lib/category.ts` |
+| `todo.view` | 할 일/캘린더/개인정보 | `src/lib/category.ts` |
 | `todo.hotkey` | 전역 단축키 조합 | `src/hooks/useHotkey.ts` |
 | `todo.zoom` | 화면 배율 | `src/hooks/useZoom.ts` |
 | `todo.alarms` | 예약된 독립 알람 목록 | `src/hooks/useAlarms.ts` |

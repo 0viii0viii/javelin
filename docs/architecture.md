@@ -83,13 +83,14 @@ App
 ├─ AuthForm                                  (세션 없음)
 └─ TodoApp                                   (세션 있음)
    ├─ 업데이트 배너                          useUpdater
-   ├─ 탭바 (할 일 / 캘린더)                  ← 뷰(View)
+   ├─ 탭바 (할 일 / 캘린더 / 개인정보)        ← 뷰(View)
    ├─ 우상단
    │  └─ SettingsMenu                        ← 공간(Context) 전환도 여기
    │     ├─ AlarmPanel · HotkeyPanel · ZoomPanel
    │
    ├─ view=todos     ─ DaySection × N ─ TodoItem ─ ScheduleButton
-   └─ view=calendar  ─ CalendarView ─ EventForm
+   ├─ view=calendar  ─ CalendarView ─ EventForm
+   └─ view=personal  ─ PersonalInfoView ─ CardEditor · LockForm
 ```
 
 축이 둘이다 (`src/lib/category.ts`):
@@ -142,6 +143,7 @@ src/
 | `useWorkspace` | `TodoApp` | 공간 · 뷰 |
 | `useJournal` | `TodoApp` | **할 일 전부** — 조회, 날짜 섹션 조립, 모든 변경 작업 |
 | `useEvents` | `CalendarView` | 일정 전량 + CRUD |
+| `usePersonalInfo` | `TodoApp` | 개인정보 카드 + 잠금 상태. **탭을 벗어나도 열쇠가 살아 있어야 해서** 뷰가 아니라 여기서 부른다 |
 | `useHolidays` | `CalendarView` | 한국 공휴일 (연도별 캐시) |
 | `useAlarms` | `SettingsMenu` | 독립 알람(localStorage) + 1초 틱 발화 |
 | `useReminders` | `TodoApp` | 할 일 알림(`remind_at`) 감시 |
@@ -195,10 +197,14 @@ incomplete.filter(t => t.target_date <= todayStr)   // 미래 예약분은 그 �
 carried_over = !t.done && !t.repeat && t.target_date < todayStr   // 반복은 이월로 보지 않는다
 ```
 
-**공간 필터는 훅 밖에 있다.** `useJournal` 은 업무/일상을 가리지 않고 전부 가져오고,
+**할 일의 공간 필터만 훅 밖에 있다.** `useJournal` 은 업무/일상을 가리지 않고 전부 가져오고,
 `TodoApp` 이 날짜 섹션은 그대로 둔 채 항목만 거른다. 그래서 공간을 바꿔도 달력 뼈대가
 흔들리지 않는다. 트레이 메뉴는 걸러진 것을, 알림 감시는 **거르지 않은 전부**를 본다 —
 일상 알림이 업무 공간에 있다고 안 울리면 안 되니까.
+
+`useEvents` 와 `usePersonalInfo` 는 반대로 **훅 안에서** 거른다. 이쪽은 걸러지지 않은
+전량이 필요한 곳이 없어서, 밖으로 내보낼 이유가 없다. 세 훅 모두 서버가 아니라
+클라이언트에서 거르는 건 같다 — 어차피 통째로 받아오므로 쿼리를 나누면 왕복만 는다.
 
 ## 변경의 두 패턴
 
