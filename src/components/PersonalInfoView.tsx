@@ -250,22 +250,17 @@ function CardEditor({
     onEdit({ ...draft, lines: draft.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
   }
 
-  function toggleShown(id: string) {
-    const next = new Set(shown);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    onShow(next);
-  }
-
   /**
-   * 지금 막 비밀로 바꾼 줄은 계속 보이게 둔다.
-   * 안 그러면 값을 적기도 전에 가려지고 읽기 전용이 돼서 아예 입력을 못 한다.
-   * (라벨에 'PW' 를 치면 자동으로 비밀이 되는 경로에서 특히 그렇다.)
+   * 가려진 값은 **포커스가 가면 열리고 벗어나면 다시 가려진다.**
+   *
+   * 따로 '보기' 버튼을 두지 않는 이유: 버튼이 둘이면 사용자가 두 가지 개념(저장 방식과
+   * 지금 보이는지)을 구분해야 하는데, 실제로는 하나로 느낀다. 눌러서 보고 벗어나면
+   * 닫히는 쪽이 아무 설명 없이도 통한다 — 값을 적는 동안 안 가려지는 것도 덤으로 해결된다.
    */
-  function keepVisible(id: string) {
-    if (shown.has(id)) return;
+  function setShownFor(id: string, on: boolean) {
     const next = new Set(shown);
-    next.add(id);
+    if (on) next.add(id);
+    else next.delete(id);
     onShow(next);
   }
 
@@ -324,7 +319,6 @@ function CardEditor({
                   const label = e.target.value;
                   // 라벨을 처음 적을 때만 비밀 여부를 추측한다 — 이미 값을 적었으면 건드리지 않는다
                   const guess = !line.value && looksSecret(label);
-                  if (guess) keepVisible(line.id);
                   setLine(line.id, guess ? { label, secret: true } : { label });
                 }}
                 placeholder="라벨"
@@ -335,40 +329,42 @@ function CardEditor({
                 type="text"
                 value={hidden ? MASK : line.value}
                 readOnly={hidden}
+                onFocus={() => setShownFor(line.id, true)}
+                onBlur={() => setShownFor(line.id, false)}
                 onChange={(e) => setLine(line.id, { value: e.target.value })}
                 placeholder="값"
-                aria-label="값"
-                className="min-w-0 flex-1 bg-transparent font-mono text-sm text-foreground outline-none placeholder:text-faint"
+                aria-label={line.secret ? '값 (가려짐, 누르면 보입니다)' : '값'}
+                title={hidden ? '눌러서 보기' : undefined}
+                className={`min-w-0 flex-1 bg-transparent font-mono text-sm text-foreground outline-none placeholder:text-faint ${
+                  hidden ? 'cursor-pointer' : ''
+                }`}
               />
               {copied === line.id && <span className="shrink-0 text-2xs text-muted-foreground">복사됨</span>}
+              {/*
+                버튼 하나로 '가릴지 말지'만 정한다. 가린다는 것이 곧 암호화해서 저장한다는 뜻이라,
+                사용자에게 두 개념을 나눠 보여줄 이유가 없다.
+                아이콘은 지시가 아니라 현재 상태다 — 뜬 눈이면 지금 보이는 값, 감은 눈이면 가려진 값.
+              */}
               <button
                 type="button"
-                onClick={() => {
-                  if (!line.secret) keepVisible(line.id);
-                  setLine(line.id, { secret: !line.secret });
-                }}
-                aria-label={line.secret ? '비밀 해제' : '비밀로'}
+                onClick={() => setLine(line.id, { secret: !line.secret })}
+                aria-label={line.secret ? '가림 해제' : '가리기'}
                 aria-pressed={line.secret}
                 className={`shrink-0 p-1 ${line.secret ? 'text-foreground' : 'text-control hover:text-foreground'}`}
               >
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.6">
-                  <rect x="4" y="10" width="16" height="11" />
-                  <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-                </svg>
-              </button>
-              {line.secret && (
-                <button
-                  type="button"
-                  onClick={() => toggleShown(line.id)}
-                  aria-label={hidden ? '보기' : '가리기'}
-                  className="shrink-0 p-1 text-control hover:text-foreground"
-                >
+                {line.secret ? (
+                  <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+                    <path d="M3 3l18 18" />
+                    <path d="M10.6 6.1A9.7 9.7 0 0 1 12 6c7 0 10.5 6 10.5 6a17 17 0 0 1-3.5 4.1M6.6 7.9A17 17 0 0 0 1.5 12S5 18 12 18a10 10 0 0 0 4-.8" />
+                    <path d="M9.9 10a2.6 2.6 0 0 0 3.6 3.6" />
+                  </svg>
+                ) : (
                   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.6">
                     <path d="M1.5 12S5 5.5 12 5.5 22.5 12 22.5 12 19 18.5 12 18.5 1.5 12 1.5 12z" />
                     <circle cx="12" cy="12" r="2.6" />
                   </svg>
-                </button>
-              )}
+                )}
+              </button>
               <button
                 type="button"
                 onClick={() => onCopy(line)}
