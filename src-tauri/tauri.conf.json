@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "javelin",
+  "productName": "Javelin",
   "version": "0.11.0",
   "identifier": "com.heon.todo",
   "build": {
@@ -13,7 +13,7 @@
     "macOSPrivateApi": true,
     "windows": [
       {
-        "title": "javelin",
+        "title": "Javelin",
         "width": 720,
         "height": 780,
         "minWidth": 480,

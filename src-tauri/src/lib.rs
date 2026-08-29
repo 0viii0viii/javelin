@@ -62,7 +62,7 @@ pub fn run() {
             let tray = TrayIconBuilder::with_id("main")
                 .icon(tauri::include_image!("icons/32x32.png"));
 
-            tray.tooltip("javelin")
+            tray.tooltip("Javelin")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {

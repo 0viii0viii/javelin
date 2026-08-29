@@ -1,4 +1,4 @@
-# javelin — 작업 규칙
+# Javelin — 작업 규칙
 
 가볍고 컴팩트한 데스크톱/웹 할 일 앱. React 하나로 Tauri 데스크톱과 PWA 두 껍데기를 돌리고,
 백엔드는 Supabase(Postgres + Auth)뿐이다. 서버 코드는 없고 보안은 DB의 RLS가 강제한다.

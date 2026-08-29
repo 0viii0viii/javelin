@@ -41,7 +41,7 @@ export function AuthForm() {
           <polygon points="27.00,5.00 20.64,14.19 5.00,27.00 17.81,11.36" fill="currentColor" />
           <line x1="16.18" y1="11.72" x2="20.28" y2="15.82" stroke="currentColor" strokeWidth="1.5" />
         </svg>
-        <h1 className="text-lg font-semibold tracking-tight">javelin</h1>
+        <h1 className="text-lg font-semibold tracking-tight">Javelin</h1>
       </div>
       {/* 모드 안내 문구를 두지 않는다 — 제출 버튼이 '로그인'/'회원가입'을 이미 말한다 */}
 

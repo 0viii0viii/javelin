@@ -27,8 +27,8 @@ export default defineConfig(async () => ({
             injectRegister: null,
             includeAssets: ["icon-192.png", "icon-512.png", "icon-512-maskable.png", "favicon.png"],
             manifest: {
-              name: "javelin",
-              short_name: "javelin",
+              name: "Javelin",
+              short_name: "Javelin",
               description: "업무·일상을 나눠 적는 할 일 · 일정 · 개인정보",
               lang: "ko",
               start_url: base,
