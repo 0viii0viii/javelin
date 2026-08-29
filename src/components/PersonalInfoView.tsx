@@ -180,12 +180,11 @@ export function PersonalInfoView({ userId }: { userId: string }) {
               type="button"
               aria-current={c.id === selectedId}
               onClick={() => setSelectedId(c.id)}
-              className={`flex w-full items-baseline gap-2 border-b border-border px-1 py-2 text-left text-sm ${
+              className={`block w-full truncate border-b border-border px-1 py-2 text-left text-sm ${
                 c.id === selectedId ? 'bg-muted font-medium text-foreground' : 'text-sub hover:text-foreground'
               }`}
             >
-              <span className="min-w-0 flex-1 truncate">{c.title || '제목 없음'}</span>
-              <span className="shrink-0 font-mono text-2xs text-faint">{c.lines.length}</span>
+              {c.title || '제목 없음'}
             </button>
           ))}
         </nav>
