@@ -33,13 +33,14 @@ export function AuthForm() {
   }
 
   return (
-    <form className="auth" onSubmit={handleSubmit}>
-      <h1>할 일</h1>
-      <p className="auth-sub">{mode === 'signin' ? '로그인' : '회원가입'}</p>
+    <form className="mx-auto flex min-h-dvh max-w-xs flex-col justify-center gap-2 px-6 font-sans" onSubmit={handleSubmit}>
+      <h1 className="text-lg font-semibold">할 일</h1>
+      <p className="mb-4 text-sm text-muted-foreground">{mode === 'signin' ? '로그인' : '회원가입'}</p>
 
       <input
         type="email"
         placeholder="이메일"
+        className="w-full border border-input px-3 py-2 text-base outline-none placeholder:text-control focus:border-foreground"
         value={email}
         autoComplete="email"
         required
@@ -48,6 +49,7 @@ export function AuthForm() {
       <input
         type="password"
         placeholder="비밀번호"
+        className="w-full border border-input px-3 py-2 text-base outline-none placeholder:text-control focus:border-foreground"
         value={password}
         autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
         required
@@ -55,16 +57,24 @@ export function AuthForm() {
         onChange={(e) => setPassword(e.target.value)}
       />
 
-      {error && <p className="msg error">{error}</p>}
-      {notice && <p className="msg notice">{notice}</p>}
+      {error && (
+        <p className="border border-destructive px-3 py-2 text-2xs text-destructive">{error}</p>
+      )}
+      {notice && (
+        <p className="border border-input px-3 py-2 text-2xs text-muted-foreground">{notice}</p>
+      )}
 
-      <button type="submit" disabled={busy}>
+      <button
+        type="submit"
+        className="mt-1 bg-foreground py-2 text-sm text-background disabled:opacity-40"
+        disabled={busy}
+      >
         {busy ? '처리 중…' : mode === 'signin' ? '로그인' : '회원가입'}
       </button>
 
       <button
         type="button"
-        className="link"
+        className="mt-1 text-2xs text-muted-foreground hover:text-foreground"
         onClick={() => {
           setMode(mode === 'signin' ? 'signup' : 'signin');
           setError(null);

@@ -67,34 +67,42 @@ export function AlarmPanel({ alarms, now, schedule, scheduleAt, cancel, onDone }
   const fireClock = clockLabel(new Date(now + minutes * 60_000));
 
   return (
-    <div className="alarm-panel">
-      <div className="alarm-modes">
-        <button
-          type="button"
-          className={`alarm-mode${mode === 'quick' ? ' active' : ''}`}
-          onClick={() => setMode('quick')}
-        >
-          간편
-        </button>
-        <button
-          type="button"
-          className={`alarm-mode${mode === 'calendar' ? ' active' : ''}`}
-          onClick={() => setMode('calendar')}
-        >
-          날짜·시간
-        </button>
+    <div className="px-1 pb-1">
+      <div className="mb-3 flex gap-px" role="group" aria-label="알람 종류">
+        {(['quick', 'calendar'] as Mode[]).map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={mode === m}
+            className={`flex-1 border py-1.5 text-xs ${
+              mode === m
+                ? 'border-foreground bg-foreground text-background'
+                : 'border-input text-muted-foreground hover:text-foreground'
+            }`}
+            onClick={() => setMode(m)}
+          >
+            {m === 'quick' ? '간편' : '날짜·시간'}
+          </button>
+        ))}
       </div>
 
       {mode === 'quick' ? (
         <>
           <Dial minutes={minutes} onChange={setMinutes} />
-          <p className="alarm-when">{fireClock}에 울려요</p>
-          <div className="alarm-presets">
+          <p className="mt-1 mb-3 text-center text-xs tabular-nums text-muted-foreground">
+            {fireClock}에 울려요
+          </p>
+          <div className="mb-2 flex gap-px" role="group" aria-label="자주 쓰는 시간">
             {PRESETS.map((m) => (
               <button
                 key={m}
                 type="button"
-                className={`alarm-preset${minutes === m ? ' on' : ''}`}
+                aria-pressed={minutes === m}
+                className={`h-7 flex-1 border text-2xs tabular-nums ${
+                  minutes === m
+                    ? 'border-foreground bg-foreground text-background'
+                    : 'border-input text-faint hover:text-foreground'
+                }`}
                 onClick={() => setMinutes(m)}
               >
                 {m}분
@@ -104,62 +112,73 @@ export function AlarmPanel({ alarms, now, schedule, scheduleAt, cancel, onDone }
         </>
       ) : (
         <>
-          <div className="alarm-cal-head">
+          <div className="mb-2 flex items-center justify-between">
             <button
               type="button"
-              className="cal-nav"
+              className="grid size-6 place-items-center text-faint hover:text-foreground"
               aria-label="이전 달"
               onClick={() => {
                 const d = new Date(viewMonth.y, viewMonth.m - 1, 1);
                 setViewMonth({ y: d.getFullYear(), m: d.getMonth() });
               }}
             >
-              ‹
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
             </button>
-            <span className="cal-title">{monthFmt.format(new Date(viewMonth.y, viewMonth.m, 1))}</span>
+            <span className="text-sm tabular-nums">
+              {monthFmt.format(new Date(viewMonth.y, viewMonth.m, 1))}
+            </span>
             <button
               type="button"
-              className="cal-nav"
+              className="grid size-6 place-items-center text-faint hover:text-foreground"
               aria-label="다음 달"
               onClick={() => {
                 const d = new Date(viewMonth.y, viewMonth.m + 1, 1);
                 setViewMonth({ y: d.getFullYear(), m: d.getMonth() });
               }}
             >
-              ›
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
             </button>
           </div>
 
-          <div className="cal-grid cal-weekdays">
+          <div className="grid grid-cols-7">
             {WEEKDAYS.map((w) => (
-              <span key={w} className="cal-wd">{w}</span>
+              <span key={w} className="pb-1 text-center text-2xs text-faint">
+                {w}
+              </span>
             ))}
           </div>
 
-          <div className="cal-grid alarm-cal">
+          <div className="mb-2.5 grid grid-cols-7">
             {monthGrid(viewMonth.y, viewMonth.m).map((c) => {
               const past = c.str < todayStr;
+              const picked = c.str === pickedDate;
               return (
                 <button
                   type="button"
                   key={c.str}
                   disabled={past}
-                  className={`cal-cell${c.inMonth ? '' : ' outside'}${
-                    c.str === pickedDate ? ' picked' : ''
-                  }${c.str === todayStr ? ' is-today' : ''}`}
+                  className={`h-7 text-2xs tabular-nums ${
+                    picked
+                      ? 'bg-foreground text-background'
+                      : past
+                        ? 'text-control'
+                        : c.inMonth
+                          ? 'text-foreground hover:bg-accent'
+                          : 'text-faint hover:bg-accent'
+                  } ${c.str === todayStr && !picked ? 'underline underline-offset-4' : ''}`}
                   onClick={() => setPickedDate(c.str)}
                 >
-                  <span className="cal-day">{c.day}</span>
+                  {c.day}
                 </button>
               );
             })}
           </div>
 
-          <div className="alarm-time">
+          <div className="mb-2 flex items-center gap-1.5">
             <input
               type="text"
               inputMode="numeric"
-              className="alarm-hh"
+              className="w-9 border border-input py-1 text-center text-sm tabular-nums outline-none focus:border-foreground"
               value={hh}
               aria-label="시"
               onChange={(e) => {
@@ -167,11 +186,11 @@ export function AlarmPanel({ alarms, now, schedule, scheduleAt, cancel, onDone }
               }}
               onBlur={() => setHh(String(hour).padStart(2, '0'))}
             />
-            <span className="alarm-colon">:</span>
+            <span className="text-sm text-faint">:</span>
             <input
               type="text"
               inputMode="numeric"
-              className="alarm-mm"
+              className="w-9 border border-input py-1 text-center text-sm tabular-nums outline-none focus:border-foreground"
               value={mm}
               aria-label="분"
               onChange={(e) => {
@@ -179,7 +198,11 @@ export function AlarmPanel({ alarms, now, schedule, scheduleAt, cancel, onDone }
               }}
               onBlur={() => setMm(String(minute).padStart(2, '0'))}
             />
-            <span className={`alarm-when inline${pickedValid ? '' : ' bad'}`}>
+            <span
+              className={`flex-1 text-right text-2xs tabular-nums ${
+                pickedValid ? 'text-muted-foreground' : 'text-destructive'
+              }`}
+            >
               {pickedValid
                 ? `${pickedDate === todayStr ? '오늘' : pickedDate === addDays(todayStr, 1) ? '내일' : dateToStr(pickedAt)} · ${remainingLabel(pickedAt.getTime(), now)} 후`
                 : '지난 시각이에요'}
@@ -189,7 +212,7 @@ export function AlarmPanel({ alarms, now, schedule, scheduleAt, cancel, onDone }
       )}
 
       <input
-        className="alarm-msg-input"
+        className="mb-1 w-full border border-input px-2 py-1.5 text-sm outline-none placeholder:text-control focus:border-foreground"
         value={message}
         placeholder="물 마실 시간"
         spellCheck={false}
@@ -201,7 +224,7 @@ export function AlarmPanel({ alarms, now, schedule, scheduleAt, cancel, onDone }
 
       <button
         type="button"
-        className="alarm-set"
+        className="w-full bg-foreground py-2 text-sm text-background disabled:opacity-30"
         disabled={mode === 'calendar' && !pickedValid}
         onClick={() => (mode === 'quick' ? submitQuick() : submitCalendar())}
       >
@@ -209,20 +232,22 @@ export function AlarmPanel({ alarms, now, schedule, scheduleAt, cancel, onDone }
       </button>
 
       {alarms.length > 0 && (
-        <ul className="alarm-list">
+        <ul className="mt-2 flex list-none flex-col p-0">
           {alarms.map((a) => (
-            <li key={a.id} className="alarm-item">
-              <span className="alarm-item-msg" title={a.message}>
+            <li key={a.id} className="flex items-center gap-2 border-t border-border py-1.5">
+              <span className="flex-1 truncate text-xs" title={a.message}>
                 {a.message}
               </span>
-              <span className="alarm-item-left">{remainingLabel(a.fireAt, now)}</span>
+              <span className="text-2xs tabular-nums text-muted-foreground">
+                {remainingLabel(a.fireAt, now)}
+              </span>
               <button
                 type="button"
-                className="alarm-item-x"
+                className="grid size-5 place-items-center text-faint hover:text-destructive"
                 aria-label="알람 취소"
                 onClick={() => cancel(a.id)}
               >
-                ×
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
               </button>
             </li>
           ))}
@@ -274,10 +299,10 @@ function Dial({ minutes, onChange }: { minutes: number; onChange: (m: number) =>
   const knobY = C - R * Math.cos(rad);
 
   return (
-    <div className="dial-wrap">
+    <div className="relative grid place-items-center">
       <svg
         ref={ref}
-        className="dial"
+        className="cursor-pointer touch-none outline-none"
         width={SIZE}
         height={SIZE}
         viewBox={`0 0 ${SIZE} ${SIZE}`}
@@ -311,14 +336,15 @@ function Dial({ minutes, onChange }: { minutes: number; onChange: (m: number) =>
               y1={C - r1 * Math.cos(a)}
               x2={C + r2 * Math.sin(a)}
               y2={C - r2 * Math.cos(a)}
-              className={i % 3 === 0 ? 'dial-tick major' : 'dial-tick'}
+              className={i % 3 === 0 ? 'stroke-faint' : 'stroke-input'}
+              strokeWidth={i % 3 === 0 ? 1.5 : 1}
             />
           );
         })}
 
-        <circle className="dial-track" cx={C} cy={C} r={R} strokeWidth="9" fill="none" />
+        <circle className="stroke-input" cx={C} cy={C} r={R} strokeWidth="9" fill="none" />
         <circle
-          className="dial-fill"
+          className="stroke-foreground"
           cx={C}
           cy={C}
           r={R}
@@ -329,12 +355,12 @@ function Dial({ minutes, onChange }: { minutes: number; onChange: (m: number) =>
           strokeDashoffset={CIRC * (1 - minutes / 60)}
           transform={`rotate(-90 ${C} ${C})`}
         />
-        <circle className="dial-knob" cx={knobX} cy={knobY} r="8" />
+        <circle className="fill-background stroke-foreground" strokeWidth="2" cx={knobX} cy={knobY} r="8" />
       </svg>
 
-      <div className="dial-center">
-        <span className="dial-num">{minutes}</span>
-        <span className="dial-unit">분 후</span>
+      <div className="pointer-events-none absolute flex flex-col items-center">
+        <span className="text-2xl tabular-nums">{minutes}</span>
+        <span className="mt-1 text-2xs text-faint">분 후</span>
       </div>
     </div>
   );

@@ -27,6 +27,13 @@ import { ScheduleButton } from './ScheduleButton';
 import { ddayLabel, isDueUrgent, reminderLabel } from '../lib/date';
 import type { RepeatRule, TodoView } from '../lib/types';
 
+const REPEAT_LABEL: Record<RepeatRule, string> = {
+  daily: '매일',
+  weekdays: '평일',
+  weekly: '매주',
+  monthly: '매월',
+};
+
 interface Props {
   todo: TodoView;
   index: number;
@@ -97,14 +104,31 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
     }
   }
 
+  // 하위 항목이 너무 많으면 막대 대신 숫자만 (칸을 잡아먹지 않게)
+  const showBar = sub.total > 0 && sub.total <= 8;
+
   return (
     <li
       ref={ref}
-      className={`item${todo.done ? ' done' : ''}`}
+      className="group flex flex-wrap items-start gap-2.5 border-b border-border py-2.5"
       style={{ '--i': index, ...style } as CSSProperties}
     >
       {dragHandle}
-      <input type="checkbox" checked={todo.done} onChange={() => onToggle(todo)} aria-label="완료" />
+
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={todo.done}
+        aria-label="완료"
+        onClick={() => onToggle(todo)}
+        className="mt-0.5 grid size-4 shrink-0 cursor-pointer place-items-center border border-control text-background aria-checked:border-control aria-checked:bg-control"
+      >
+        {todo.done && (
+          <svg viewBox="0 0 24 24" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+        )}
+      </button>
 
       {editable ? (
         <EditableBody
@@ -116,77 +140,108 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
         />
       ) : (
         <div
-          className="item-body static"
+          className={`item-body static${todo.done ? ' is-done' : ''}`}
           onClick={handleLinkClick}
           dangerouslySetInnerHTML={{ __html: staticHtml }}
         />
       )}
 
-      <span className="item-badges">
+      <span className="mt-0.5 flex shrink-0 items-center gap-1.5 max-sm:order-last max-sm:basis-full max-sm:pl-6">
         {sub.total > 0 && (
-          <span
-            className={`badge sub${sub.done === sub.total ? ' all' : ''}`}
-            title="하위 항목 진행도"
-          >
-            {sub.done}/{sub.total}
+          <span className="flex items-center gap-1.5" title="하위 항목 진행도">
+            {showBar && (
+              <span className="flex gap-px">
+                {Array.from({ length: sub.total }, (_, i) => (
+                  <span
+                    key={i}
+                    className={`h-1 w-2.5 ${i < sub.done ? 'bg-foreground' : 'bg-input'}`}
+                  />
+                ))}
+              </span>
+            )}
+            <span className="text-2xs tabular-nums text-faint">
+              {sub.done}/{sub.total}
+            </span>
           </span>
         )}
 
         {todo.carried_over && (
-          <span className="badge" title={`원래 날짜: ${todo.target_date}`}>이월</span>
+          <span
+            className="border border-destructive px-1.5 py-px text-2xs tracking-wide text-destructive"
+            title={`원래 날짜: ${todo.target_date}`}
+          >
+            이월
+          </span>
         )}
 
         {todo.due_date && (
           <span
-            className={`badge due${isDueUrgent(todo.due_date) ? ' urgent' : ''}`}
+            className={`px-1.5 py-px text-2xs tabular-nums tracking-wide ${
+              isDueUrgent(todo.due_date)
+                ? 'border border-destructive text-destructive'
+                : 'border border-rule text-muted-foreground'
+            }`}
             title={`마감: ${todo.due_date}`}
           >
             {ddayLabel(todo.due_date)}
           </span>
         )}
 
+        {todo.repeat && (
+          <span className="border border-rule px-1.5 py-px text-2xs tracking-wide text-muted-foreground" title="반복">
+            {REPEAT_LABEL[todo.repeat]}
+          </span>
+        )}
+
         {todo.remind_at && !todo.done && (
-          <span className="badge remind" title="알림">
+          <span className="text-2xs tabular-nums text-faint" title="알림">
             {reminderLabel(todo.remind_at, todo.remind_rule)}
           </span>
         )}
       </span>
 
-      <span className="item-actions">
-      {onRemind && onDue && onRepeat && !todo.done && (
-        <ScheduleButton
-          remindAt={todo.remind_at}
-          remindRule={todo.remind_rule}
-          dueDate={todo.due_date}
-          repeat={todo.repeat}
-          onRemind={(iso, rule) => onRemind(todo.id, iso, rule ?? null)}
-          onDue={(d) => onDue(todo.id, d)}
-          onRepeat={(r) => onRepeat(todo.id, r)}
-        />
-      )}
-
-      <button
-        type="button"
-        className={`act copy${copied ? ' copied' : ''}`}
-        aria-label={copied ? '복사됨' : '복사'}
-        title={copied ? '복사됨' : '복사'}
-        onClick={handleCopy}
-      >
-        {copied ? (
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M20 6 9 17l-5-5" />
-          </svg>
-        ) : (
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="9" y="9" width="11" height="11" rx="2" />
-            <path d="M5 15V5a2 2 0 0 1 2-2h10" />
-          </svg>
+      <span className="mt-0.5 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
+        {onRemind && onDue && onRepeat && !todo.done && (
+          <ScheduleButton
+            remindAt={todo.remind_at}
+            remindRule={todo.remind_rule}
+            dueDate={todo.due_date}
+            repeat={todo.repeat}
+            onRemind={(iso, rule) => onRemind(todo.id, iso, rule ?? null)}
+            onDue={(d) => onDue(todo.id, d)}
+            onRepeat={(r) => onRepeat(todo.id, r)}
+          />
         )}
-      </button>
 
-      <button type="button" className="act del" aria-label="삭제" onClick={() => onDelete(todo.id)}>
-        ×
-      </button>
+        <button
+          type="button"
+          className="grid size-6 place-items-center text-faint hover:text-foreground max-sm:hidden"
+          aria-label={copied ? '복사됨' : '복사'}
+          title={copied ? '복사됨' : '복사'}
+          onClick={handleCopy}
+        >
+          {copied ? (
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="9" y="9" width="11" height="11" />
+              <path d="M5 15V5a2 2 0 0 1 2-2h10" />
+            </svg>
+          )}
+        </button>
+
+        <button
+          type="button"
+          className="grid size-6 place-items-center text-faint hover:text-destructive"
+          aria-label="삭제"
+          onClick={() => onDelete(todo.id)}
+        >
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
       </span>
     </li>
   );
@@ -425,7 +480,7 @@ function EditableBody({
 
   return (
     <div className="item-body" onClick={handleLinkClick}>
-      <EditorContent editor={editor} className="editor" />
+      <EditorContent editor={editor} />
     </div>
   );
 }

@@ -87,10 +87,12 @@ export function ScheduleButton({
   }
 
   return (
-    <div className="sched" ref={wrapRef}>
+    <div className="relative" ref={wrapRef}>
       <button
         type="button"
-        className={`act sched-btn${active ? ' on' : ''}`}
+        className={`grid size-6 place-items-center ${
+          active ? 'text-foreground' : 'text-faint'
+        } hover:text-foreground`}
         aria-label="일정 (알림·마감일·반복)"
         title="알림 · 마감일 · 반복"
         onClick={() => setOpen((v) => !v)}
@@ -99,51 +101,65 @@ export function ScheduleButton({
       </button>
 
       {open && (
-        <div className="sched-pop" role="dialog" aria-label="일정 설정">
-          <p className="sched-label">
+        <div
+          className="absolute top-7 right-0 z-40 flex w-56 flex-col gap-1.5 border border-input bg-popover p-2 text-popover-foreground max-sm:fixed max-sm:inset-x-2.5 max-sm:top-14 max-sm:w-auto max-sm:overflow-y-auto"
+          role="dialog"
+          aria-label="일정 설정"
+        >
+          <p className="flex items-baseline gap-1.5 text-2xs text-faint">
             알림
-            {remindAt && <span className="sched-cur">{reminderLabel(remindAt, remindRule)}</span>}
+            {remindAt && (
+              <span className="tabular-nums text-muted-foreground">
+                {reminderLabel(remindAt, remindRule)}
+              </span>
+            )}
           </p>
-          <div className="sched-grid">
+          <div className="grid grid-cols-4 gap-px">
             {REMIND_PRESETS.map((p) => (
-              <button key={p.min} type="button" className="sched-chip" onClick={() => remindIn(p.min)}>
-                {p.label} 후
+              <button key={p.min} type="button" className="border border-input px-2 py-1 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground disabled:opacity-30 disabled:hover:border-input" onClick={() => remindIn(p.min)}>
+                {p.label}
               </button>
             ))}
           </div>
 
-          <div className="sched-time">
+          <div className="flex items-center gap-1">
             <input
               type="text"
               inputMode="numeric"
-              className="alarm-hh"
+              className="w-9 border border-input px-2 py-1 text-sm tabular-nums outline-none focus:border-foreground text-center"
               value={hh}
               aria-label="시"
               onChange={(e) => /^\d{0,2}$/.test(e.target.value) && setHh(e.target.value)}
             />
-            <span className="alarm-colon">:</span>
+            <span className="text-sm text-faint">:</span>
             <input
               type="text"
               inputMode="numeric"
-              className="alarm-mm"
+              className="w-9 border border-input px-2 py-1 text-sm tabular-nums outline-none focus:border-foreground text-center"
               value={mm}
               aria-label="분"
               onChange={(e) => /^\d{0,2}$/.test(e.target.value) && setMm(e.target.value)}
             />
-            <span className="sched-hint">에</span>
+            <span className="text-2xs text-faint">에</span>
+            <span className="flex-1" />
             {remindAt && (
-              <button type="button" className="sched-x" aria-label="알림 해제" onClick={() => onRemind(null)}>
-                ×
+              <button
+                type="button"
+                className="grid size-5 place-items-center text-faint hover:text-destructive"
+                aria-label="알림 해제"
+                onClick={() => onRemind(null)}
+              >
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
               </button>
             )}
           </div>
 
-          <div className="sched-repeats sched-remind-rules" title="이 시각에 한 번만 또는 반복해서">
+          <div className="grid grid-cols-5 gap-px" title="이 시각에 한 번만 또는 반복해서">
             {REPEATS.map((r) => (
               <button
                 key={`remind-${r.label}`}
                 type="button"
-                className="sched-chip"
+                className="border border-input px-2 py-1 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground disabled:opacity-30 disabled:hover:border-input"
                 onClick={() => remindAtTime(r.value)}
               >
                 {r.value === null ? '한 번' : r.label}
@@ -151,36 +167,42 @@ export function ScheduleButton({
             ))}
           </div>
 
-          <p className="sched-label">마감일</p>
-          <div className="sched-grid">
-            <button type="button" className="sched-chip" onClick={() => onDue(today)}>
+          <p className="pt-1 text-2xs text-faint">마감일</p>
+          <div className="grid grid-cols-4 gap-px">
+            <button type="button" className="border border-input px-2 py-1 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground disabled:opacity-30 disabled:hover:border-input" onClick={() => onDue(today)}>
               오늘
             </button>
-            <button type="button" className="sched-chip" onClick={() => onDue(addDays(today, 1))}>
+            <button type="button" className="border border-input px-2 py-1 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground disabled:opacity-30 disabled:hover:border-input" onClick={() => onDue(addDays(today, 1))}>
               내일
             </button>
-            <button type="button" className="sched-chip" onClick={() => onDue(addDays(today, 7))}>
+            <button type="button" className="border border-input px-2 py-1 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground disabled:opacity-30 disabled:hover:border-input" onClick={() => onDue(addDays(today, 7))}>
               일주일
             </button>
-            <button type="button" className="sched-chip" onClick={() => onDue(null)} disabled={!dueDate}>
+            <button type="button" className="border border-input px-2 py-1 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground disabled:opacity-30 disabled:hover:border-input" onClick={() => onDue(null)} disabled={!dueDate}>
               해제
             </button>
           </div>
           <input
             type="date"
-            className="sched-date"
+            className="w-full border border-input px-2 py-1 text-sm tabular-nums outline-none focus:border-foreground"
             value={dueDate ?? ''}
             aria-label="마감일 직접 지정"
             onChange={(e) => onDue(e.target.value || null)}
           />
 
-          <p className="sched-label" title="완료하면 다음 회차가 자동으로 생깁니다">할 일 반복</p>
-          <div className="sched-repeats">
+          <p className="pt-1 text-2xs text-faint" title="완료하면 다음 회차가 자동으로 생깁니다">
+            할 일 반복
+          </p>
+          <div className="grid grid-cols-5 gap-px">
             {REPEATS.map((r) => (
               <button
                 key={r.label}
                 type="button"
-                className={`sched-chip${(repeat ?? null) === r.value ? ' on' : ''}`}
+                className={
+                  (repeat ?? null) === r.value
+                    ? 'border border-foreground bg-foreground px-2 py-1 text-2xs text-background'
+                    : 'border border-input px-2 py-1 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground disabled:opacity-30 disabled:hover:border-input'
+                }
                 onClick={() => onRepeat(r.value)}
               >
                 {r.label}

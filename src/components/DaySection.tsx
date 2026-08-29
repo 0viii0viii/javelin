@@ -80,7 +80,7 @@ function SortableTodoItem({ onMove, ...props }: RowProps) {
   const handle = (
     <button
       type="button"
-      className="drag"
+      className="mt-0.5 -ml-6 grid size-5 shrink-0 cursor-grab place-items-center text-input opacity-0 transition-opacity group-hover:opacity-100 hover:text-faint focus-visible:opacity-100 active:cursor-grabbing"
       aria-label="순서 변경 (방향키로 이동)"
       title="드래그 또는 ↑↓ 방향키로 이동"
       {...attributes}
@@ -182,7 +182,7 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
         onDragCancel={() => setActiveId(null)}
       >
         <SortableContext items={list.map((t) => t.id)} strategy={verticalListSortingStrategy}>
-          <ul className="list">
+          <ul className="m-0 list-none p-0">
             {list.map((t, i) => (
               <SortableTodoItem
                 key={t.id}
@@ -204,7 +204,7 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
         </SortableContext>
         <DragOverlay>
           {activeTodo && list.some((t) => t.id === activeTodo.id) ? (
-            <ul className="list drag-overlay">
+            <ul className="m-0 list-none bg-background p-0 opacity-95">
               <TodoItem
                 todo={activeTodo}
                 index={0}
@@ -222,30 +222,51 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
   }
 
   return (
-    <section className={`day${isToday ? ' is-today' : ''}`} ref={ref}>
-      <header className="day-head">
-        {rel && <span className="day-rel">{rel}</span>}
-        <span className="day-date">{dayLabel(section.dateStr)}</span>
-        <span className="day-line" />
+    <section ref={ref}>
+      <header
+        className={
+          isToday
+            ? 'mb-0.5 flex items-baseline gap-2.5 border-b border-foreground pt-6 pb-1.5'
+            : 'flex items-baseline gap-2 pt-5 pb-1'
+        }
+      >
+        <span
+          className={
+            isToday
+              ? 'text-md font-semibold tabular-nums'
+              : 'text-xs tabular-nums tracking-wide text-faint'
+          }
+        >
+          {dayLabel(section.dateStr)}
+        </span>
+        {rel && (
+          <span className={isToday ? 'text-xs text-muted-foreground' : 'text-xs text-control'}>
+            {rel}
+          </span>
+        )}
+        <span className="flex-1" />
+        {isToday && open.length > 0 && (
+          <span className="text-xs tabular-nums text-faint">{open.length} 남음</span>
+        )}
       </header>
 
       {isToday ? (
         <>
           {routines.length > 0 && (
             <>
-              <p className="group-label">
-                <span className="group-mark">↻</span> 루틴
+              <p className="m-0 flex items-center gap-1.5 pt-3 pb-1 text-2xs tracking-wide text-faint">
+                <span aria-hidden="true">↻</span> 루틴
               </p>
               {renderGroup('routine', routines, 0)}
             </>
           )}
 
-          {routines.length > 0 && others.length > 0 && <div className="group-sep" />}
+          {routines.length > 0 && others.length > 0 && <div className="h-3" />}
 
           {renderGroup('other', others, routines.length)}
 
           {completed.length > 0 && (
-            <ul className="list">
+            <ul className="m-0 list-none p-0">
               {completed.map((t, i) => (
                 <TodoItem
                   key={t.id}
@@ -261,13 +282,18 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
             </ul>
           )}
 
-          <button type="button" className="add-row" onClick={onAdd}>
-            <span className="plus">＋</span> 할 일 추가
+          <button
+            type="button"
+            className="flex w-full items-center gap-2.5 py-2.5 text-left text-base text-control hover:text-muted-foreground"
+            onClick={onAdd}
+          >
+            <span className="size-4 shrink-0 border border-dashed border-rule" />
+            한 줄 적기
           </button>
         </>
       ) : (
         section.items.length > 0 && (
-          <ul className="list">
+          <ul className="m-0 list-none p-0">
             {section.items.map((t, i) => (
               <TodoItem
                 key={t.id}

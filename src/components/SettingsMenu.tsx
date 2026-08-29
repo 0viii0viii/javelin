@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { useAlarms } from '../hooks/useAlarms';
-import { CONTEXT_LABEL, type Context } from '../lib/category';
 import { THEME_LABEL, type Theme } from '../lib/theme';
 import { AlarmPanel } from './AlarmPanel';
 import { HotkeyPanel } from './HotkeyPanel';
@@ -14,8 +13,6 @@ import { prettyAccelerator, type HotkeyStatus } from '../hooks/useHotkey';
 type Pane = 'menu' | 'alarm' | 'hotkey' | 'zoom';
 
 interface Props {
-  context: Context;
-  setContext: (c: Context) => void;
   theme: string;
   setTheme: (id: string) => void;
   onLogout: () => void;
@@ -25,13 +22,6 @@ interface Props {
   hotkeyError?: string | null;
 }
 
-const gear = (
-  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-    <circle cx="12" cy="12" r="3.1" />
-    <path d="M19.4 14.5a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.1A1.7 1.7 0 0 0 8.9 19.3a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.1A1.7 1.7 0 0 0 4.7 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.56 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1.5Z" />
-  </svg>
-);
-
 const chevron = (
   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
     <path d="m9 18 6-6-6-6" />
@@ -40,12 +30,6 @@ const chevron = (
 
 /** 메뉴 행 앞 아이콘 (16px, 선 아이콘). */
 const icons = {
-  space: (
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m12 3 8.5 4.6L12 12.2 3.5 7.6 12 3Z" />
-      <path d="m3.5 12.4 8.5 4.6 8.5-4.6M3.5 16.9 12 21.5l8.5-4.6" />
-    </svg>
-  ),
   alarm: (
     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="12.8" r="7.6" />
@@ -87,10 +71,9 @@ const icons = {
   ),
 };
 
-/** 우상단 설정 버튼 — 공간 전환·달력·알람·테마·로그아웃을 한 드롭다운에 모은다. */
+/** 우상단 설정 — 알람·빠른 추가·글자 크기·자동 실행·테마·로그아웃.
+ *  공간(업무/일상) 전환은 헤더로 꺼냈다 — 하루에도 여러 번 오가는 것이라. */
 export function SettingsMenu({
-  context,
-  setContext,
   theme,
   setTheme,
   onLogout,
@@ -143,71 +126,66 @@ export function SettingsMenu({
     };
   }, [open, pane]);
 
-  const nextContext: Context = context === 'work' ? 'life' : 'work';
   const nextTheme: Theme = theme === 'light' ? 'dark' : 'light';
 
   return (
-    <div className="settings" ref={wrapRef}>
+    <div className="relative" ref={wrapRef}>
       <button
         type="button"
-        className={`set-icon${open ? ' open' : ''}`}
+        className={`grid size-7 place-items-center ${open ? 'text-foreground' : 'text-faint'} hover:text-foreground`}
         aria-label="설정"
         title="설정"
         onClick={() => (open ? close() : setOpen(true))}
       >
-        {gear}
-        {alarms.length > 0 && <span className="set-dot" />}
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+        {alarms.length > 0 && (
+          <span className="absolute top-1 right-1 size-1.5 bg-destructive" aria-hidden="true" />
+        )}
       </button>
 
       {open && (
-        <div className="set-pop" role="dialog" aria-label="설정">
+        <div
+          className="absolute top-9 right-0 z-40 w-66 border border-input bg-popover p-1.5 text-popover-foreground max-sm:fixed max-sm:inset-x-2.5 max-sm:top-14 max-sm:w-auto max-sm:overflow-y-auto"
+          role="dialog"
+          aria-label="설정"
+        >
           {pane === 'menu' ? (
-            <div className="menu">
-              <button
-                type="button"
-                className="menu-row"
-                onClick={() => setContext(nextContext)}
-                title={`${CONTEXT_LABEL[nextContext]}(으)로 전환`}
-              >
-                <span className="menu-icon">{icons.space}</span>
-                <span className="menu-label">공간</span>
-                <span className={`menu-value ctx-${context}`}>
-                  <span className="ctx-dot" />
-                  {CONTEXT_LABEL[context]}
-                </span>
-                <span className="menu-swap">⇄</span>
-              </button>
-
-
-              <button type="button" className="menu-row" onClick={() => setPane('alarm')}>
-                <span className={`menu-icon${alarms.length ? ' hot' : ''}`}>{icons.alarm}</span>
-                <span className="menu-label">알람</span>
-                {alarms.length > 0 && <span className="menu-count">{alarms.length}</span>}
-                <span className="menu-arrow">{chevron}</span>
+            <div className="flex flex-col">
+              <button type="button" className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent" onClick={() => setPane('alarm')}>
+                <span className={alarms.length ? 'text-foreground' : 'text-faint'}>{icons.alarm}</span>
+                <span className="flex-1">알람</span>
+                {alarms.length > 0 && (
+                  <span className="text-2xs tabular-nums text-muted-foreground">{alarms.length}</span>
+                )}
+                <span className="text-faint">{chevron}</span>
               </button>
 
               {/* 아래 셋은 데스크톱 전용 — 웹(PWA)에서는 감춘다 */}
               {isTauri && (
                 <>
-                  <button type="button" className="menu-row" onClick={() => setPane('hotkey')}>
-                    <span className={`menu-icon${hotkeyStatus === 'conflict' ? ' warn' : ''}`}>{icons.hotkey}</span>
-                    <span className="menu-label">빠른 추가</span>
+                  <button type="button" className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent" onClick={() => setPane('hotkey')}>
+                    <span className={hotkeyStatus === 'conflict' ? 'text-destructive' : 'text-faint'}>
+                      {icons.hotkey}
+                    </span>
+                    <span className="flex-1">빠른 추가</span>
                     {hotkey && hotkeyStatus !== 'off' && (
-                      <span className="menu-key">{prettyAccelerator(hotkey)}</span>
+                      <span className="text-2xs text-muted-foreground">{prettyAccelerator(hotkey)}</span>
                     )}
-                    <span className="menu-arrow">{chevron}</span>
+                    <span className="text-faint">{chevron}</span>
                   </button>
 
-                  <button type="button" className="menu-row" onClick={() => setPane('zoom')}>
-                    <span className="menu-icon">{icons.zoom}</span>
-                    <span className="menu-label">글자 크기</span>
-                    <span className="menu-value">{Math.round(zoom * 100)}%</span>
-                    <span className="menu-arrow">{chevron}</span>
+                  <button type="button" className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent" onClick={() => setPane('zoom')}>
+                    <span className="text-faint">{icons.zoom}</span>
+                    <span className="flex-1">글자 크기</span>
+                    <span className="text-2xs tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
+                    <span className="text-faint">{chevron}</span>
                   </button>
 
                   <button
                     type="button"
-                    className="menu-row"
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent"
                     disabled={!autostart.available || autostart.busy}
                     title={
                       autostart.available
@@ -216,34 +194,57 @@ export function SettingsMenu({
                     }
                     onClick={() => void autostart.toggle()}
                   >
-                    <span className="menu-icon">{icons.power}</span>
-                    <span className="menu-label">자동 실행</span>
-                    <span className={`menu-switch${autostart.enabled ? ' on' : ''}`} aria-hidden />
+                    <span className="text-faint">{icons.power}</span>
+                    <span className="flex-1">자동 실행</span>
+                    <span
+                      aria-hidden="true"
+                      className={`h-3.5 w-6 border p-px ${
+                        autostart.enabled ? 'border-foreground bg-foreground' : 'border-input'
+                      }`}
+                    >
+                      <span
+                        className={`block size-2.5 ${
+                          autostart.enabled ? 'translate-x-2.5 bg-background' : 'bg-control'
+                        }`}
+                      />
+                    </span>
                   </button>
                 </>
               )}
 
-              <button type="button" className="menu-row" onClick={() => setTheme(nextTheme)}>
-                <span className="menu-icon">{theme === 'light' ? icons.sun : icons.moon}</span>
-                <span className="menu-label">테마</span>
-                <span className="menu-value">{THEME_LABEL[theme === 'light' ? 'light' : 'dark']}</span>
-                <span className="menu-swap">⇄</span>
+              <button type="button" className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent" onClick={() => setTheme(nextTheme)}>
+                <span className="text-faint">{theme === 'light' ? icons.sun : icons.moon}</span>
+                <span className="flex-1">테마</span>
+                <span className="text-2xs text-muted-foreground">
+                  {THEME_LABEL[theme === 'light' ? 'light' : 'dark']}
+                </span>
               </button>
 
-              <div className="menu-sep" />
+              <div className="my-1 border-t border-border" />
 
-              <button type="button" className="menu-row danger" onClick={onLogout}>
-                <span className="menu-icon">{icons.logout}</span>
-                <span className="menu-label">로그아웃</span>
+              <button
+                type="button"
+                className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-foreground hover:bg-accent disabled:opacity-40 disabled:hover:bg-transparent text-destructive hover:bg-accent"
+                onClick={onLogout}
+              >
+                <span>{icons.logout}</span>
+                <span className="flex-1">로그아웃</span>
               </button>
             </div>
           ) : (
             <>
-              <div className="pane-head">
-                <button type="button" className="pane-back" onClick={() => setPane('menu')} aria-label="뒤로">
-                  ‹
+              <div className="flex items-center gap-1.5 border-b border-border px-2 py-1.5">
+                <button
+                  type="button"
+                  className="grid size-6 place-items-center text-faint hover:text-foreground"
+                  onClick={() => setPane('menu')}
+                  aria-label="뒤로"
+                >
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="m15 18-6-6 6-6" />
+                  </svg>
                 </button>
-                <span className="pane-title">
+                <span className="text-sm font-medium">
                   {pane === 'alarm'
                     ? '알람'
                     : pane === 'zoom'

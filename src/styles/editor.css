@@ -1,0 +1,125 @@
+/* ===================================================================
+   할 일 본문 에디터 — TipTap 이 만드는 마크업의 스타일.
+
+   이 파일이 유틸리티 클래스가 아니라 CSS 로 남는 이유:
+   여기 걸리는 요소는 **우리가 JSX 로 쓰지 않는다.** TipTap 이 런타임에 만들고,
+   `src/lib/html.ts` 가 같은 모양을 문자열로 생성·파싱한다. className 을 붙일 자리가 없다.
+
+   셋이 한 짝이다 — 하나를 바꾸면 셋 다 바꿔야 한다:
+     lib/html.ts 의 taskItem()  ⇄  이 파일의 셀렉터  ⇄  TipTap 이 파싱하는 모양
+
+   자세한 근거는 docs/ui-invariants.md #2 #3.
+   =================================================================== */
+
+.item-body {
+  flex: 1;
+  min-width: 0;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: var(--color-foreground);
+}
+
+.item-body p {
+  margin: 0;
+}
+
+.item-body a {
+  color: var(--color-foreground);
+  text-underline-offset: 2px;
+}
+
+/* ── 하위 체크리스트 ─────────────────────────────────────────────── */
+
+.item-body ul[data-type='taskList'] {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.item-body ul[data-type='taskList'] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+/* 체크박스만 잡도록 — 라벨이 줄 전체로 늘어나면 글자 클릭이 토글로 먹힌다 */
+.item-body ul[data-type='taskList'] li > label {
+  display: flex;
+  flex-shrink: 0;
+  align-items: flex-start;
+}
+
+/* 긴 하위 항목이 칸을 밀고 나가지 않게 */
+.item-body ul[data-type='taskList'] li > div {
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--color-sub);
+}
+
+.item-body ul[data-type='taskList'] input[type='checkbox'] {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin: 3px 0 0;
+  border: 1.25px solid var(--color-control-sub);
+  background: transparent;
+  cursor: pointer;
+}
+
+.item-body ul[data-type='taskList'] input[type='checkbox']:checked {
+  background: var(--color-control-sub);
+  border-color: var(--color-control-sub);
+}
+
+/* 하위 항목 안의 또 하위 항목 (⇥ 로 들여쓰기) */
+.item-body ul[data-type='taskList'] ul[data-type='taskList'] {
+  margin: 7px 0 0;
+}
+
+.item-body ul[data-type='taskList'] li[data-checked='true'] > div {
+  color: var(--color-faint);
+  text-decoration: line-through;
+  text-decoration-color: var(--color-control-sub);
+}
+
+/* 정적 렌더(완료·지난 날짜)에서는 눌러도 저장되지 않으므로 손대지 못하게 한다 */
+.item-body.static ul[data-type='taskList'] input[type='checkbox'] {
+  pointer-events: none;
+  cursor: default;
+}
+
+/* ── ProseMirror 가 요구하는 셀렉터 ──────────────────────────────── */
+
+.item-body .ProseMirror {
+  outline: none; /* 없으면 포커스 시 브라우저 기본 테두리가 뜬다 */
+  min-height: 1.55em;
+  caret-color: var(--color-foreground);
+}
+
+/* 안내 문구 — Placeholder 확장이 이 정확한 셀렉터를 쓴다 */
+.item-body .ProseMirror p.is-editor-empty:first-child::before,
+.item-body .ProseMirror p.is-empty::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  pointer-events: none;
+  color: var(--color-faint);
+}
+
+/* 포커스가 없을 때 끝의 빈 줄을 감춘다 — 없으면 항목마다 빈 줄만큼 벌어진다 */
+.item-body .ProseMirror:not(.ProseMirror-focused) > p:last-child:empty,
+.item-body .ProseMirror:not(.ProseMirror-focused)
+  > p:last-child:has(> br.ProseMirror-trailingBreak:only-child) {
+  display: none;
+}
+
+/* 완료한 할 일 */
+.item-body.is-done {
+  color: var(--color-faint);
+  text-decoration: line-through;
+  text-decoration-color: var(--color-control-sub);
+}

@@ -1,14 +1,25 @@
 /* 전역 단축키로 뜨는 한 줄 입력창 (투명 배경 + 콘솔 바) */
-/* 파이터 모드 고정 — 별도 창이라 앱의 data-theme 이 닿지 않는다 */
+/* 별도 번들이라 theme.css 가 닿지 않는다 — 팔레트를 손으로 맞춰 둔다.
+   data-theme 은 quick.tsx 가 localStorage 에서 읽어 건다. */
 :root {
-  --bar: #0a0d12;
-  --line: #28323f;
-  --ink: #e9eff5;
-  --faint: #61707f;
-  --red: #f2867a;
+  --bar: #0f1216;
+  --line: #2b333b;
+  --ink: #dde2e7;
+  --faint: #5c646d;
+  --red: #e2946f;
   /* 업무·일상은 색으로 나누지 않는다 — 옆에 적힌 글자가 구분한다 */
-  --work: #e9eff5;
-  --life: #e9eff5;
+  --work: #dde2e7;
+  --life: #dde2e7;
+}
+
+[data-theme='light'] {
+  --bar: #ffffff;
+  --line: #dde1e5;
+  --ink: #17181b;
+  --faint: #7c828a;
+  --red: #d0442c;
+  --work: #17181b;
+  --life: #17181b;
 }
 
 * {
@@ -48,7 +59,7 @@ body {
   height: 56px;
   background: var(--bar);
   border: 1px solid var(--line);
-  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
+  font-family: 'IBM Plex Sans KR', ui-sans-serif, system-ui, sans-serif;
   animation: pop 0.14s ease;
 }
 
@@ -82,29 +93,6 @@ body {
   color: var(--life);
 }
 
-/* 할 일 / 메모 — 공간 표시와 같은 모양으로 나란히 */
-.quick-target {
-  flex-shrink: 0;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 9px;
-  border: 1px solid var(--line-2);
-  background: none;
-  color: var(--soft);
-  cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
-}
-
-.quick-target:hover {
-  color: var(--ink);
-}
-
-.quick-target.note {
-  color: var(--accent);
-  border-color: var(--accent-line);
-}
-
 .quick-dot {
   width: 5px;
   height: 5px;
@@ -132,7 +120,7 @@ body {
 
 .quick-hint {
   flex-shrink: 0;
-  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
+  font-family: 'IBM Plex Sans KR', ui-sans-serif, system-ui, sans-serif;
   font-size: 10.5px;
   color: var(--faint);
   white-space: nowrap;
@@ -142,84 +130,3 @@ body {
   color: var(--red);
 }
 
-/* 찾은 값들 — 앱을 열지 않고 여기서 바로 집는다 */
-.quick-hits {
-  display: flex;
-  flex-direction: column;
-  padding: 4px;
-  background: var(--bar);
-  border: 1px solid var(--line);
-  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
-}
-
-.quick-hit {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  width: 100%;
-  height: 26px;
-  padding: 0 8px;
-  background: none;
-  border: none;
-  text-align: left;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.quick-hit.on {
-  background: rgba(255, 255, 255, 0.07);
-}
-
-.quick-hit-dot {
-  flex-shrink: 0;
-  align-self: center;
-  width: 5px;
-  height: 5px;
-  background: currentColor;
-}
-
-.quick-hit-dot.ctx-work {
-  color: var(--work);
-}
-
-.quick-hit-dot.ctx-life {
-  color: var(--life);
-}
-
-.quick-hit-title {
-  flex-shrink: 0;
-  max-width: 38%;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.quick-hit-label {
-  flex-shrink: 0;
-  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
-  font-size: 9.5px;
-  color: var(--faint);
-  white-space: nowrap;
-}
-
-.quick-hit-val {
-  flex: 1;
-  min-width: 0;
-  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
-  font-size: 11px;
-  color: var(--faint);
-  text-align: right;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.quick-hit.on .quick-hit-val {
-  color: var(--ink);
-}
-
-.quick-hit-val.masked {
-  letter-spacing: 0.06em;
-}

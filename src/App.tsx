@@ -3,7 +3,6 @@ import { useTheme } from './hooks/useTheme';
 import { AuthForm } from './components/AuthForm';
 import { TodoApp } from './components/TodoApp';
 import { LoadingScreen } from './components/LoadingScreen';
-import './App.css';
 
 export default function App() {
   const { user, loading, logout } = useAuth();

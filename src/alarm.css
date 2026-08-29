@@ -1,23 +1,24 @@
 /* 화면 정중앙에 뜨는 알람 창 (투명 배경 + 콘솔 카드) */
-/* 파이터 모드가 기본. 앱이 창을 띄울 때 ?theme=light 를 붙이면 팔라딘으로 바뀐다 (alarm.tsx 참고) */
+/* 별도 번들이라 theme.css 가 닿지 않는다 — 팔레트를 손으로 맞춰 둔다.
+   다크가 기본이고, 앱이 창을 띄울 때 ?theme=light 를 붙이면 라이트로 바뀐다 (alarm.tsx 참고) */
 :root {
-  --card: #0a0d12;
-  --card-line: #28323f;
-  --ink: #e9eff5;
-  --meta: #61707f;
-  --accent: #e5c264;
-  --accent-ink: #0a0d12;
+  --card: #0f1216;
+  --card-line: #2b333b;
+  --ink: #dde2e7;
+  --meta: #7d858e;
+  --accent: #dde2e7;
+  --accent-ink: #0f1216;
   /* 그림자 대신 헤어라인. 떠 있는 창이라 테두리는 한 단계 밝은 --card-line 을 쓴다 */
   --shadow: none;
 }
 
 [data-theme='light'] {
-  --card: #fbfcfe;
-  --card-line: #cdd6e0;
-  --ink: #0d1218;
-  --meta: #7b8794;
-  --accent: #96741a;
-  --accent-ink: #fbfcfe;
+  --card: #ffffff;
+  --card-line: #dde1e5;
+  --ink: #17181b;
+  --meta: #7c828a;
+  --accent: #17181b;
+  --accent-ink: #ffffff;
   --shadow: none;
 }
 
@@ -53,7 +54,7 @@ body {
   gap: 12px;
   padding: 24px 30px;
   text-align: center;
-  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
+  font-family: 'IBM Plex Sans KR', ui-sans-serif, system-ui, sans-serif;
   color: var(--ink);
   background: var(--card);
   border: 1px solid var(--card-line);
@@ -105,7 +106,7 @@ body {
 
 .alarm-meta {
   margin: 0;
-  font-family: 'DM Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, 'Apple SD Gothic Neo', monospace;
+  font-family: 'IBM Plex Sans KR', ui-sans-serif, system-ui, sans-serif;
   font-size: 13px;
   color: var(--meta);
 }

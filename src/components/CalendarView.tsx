@@ -35,7 +35,7 @@ function KindIcon({ kind, size = 13 }: { kind?: string | null; size?: number }) 
   const k = kindOf({ kind });
   return (
     <svg
-      className={`k-icon k-${k.id}`}
+      className="shrink-0"
       viewBox="0 0 24 24"
       width={size}
       height={size}
@@ -215,31 +215,55 @@ export function CalendarView({ userId }: { userId: string }) {
   }
 
   return (
-    <div className="cal">
-      {error && <p className="msg error">{error}</p>}
+    <div className="pb-6">
+      {error && (
+        <p className="my-2 border border-destructive px-3 py-2 text-sm text-destructive">{error}</p>
+      )}
 
-      <div className="cal-head">
-        <button type="button" className="cal-nav" onClick={() => shiftMonth(-1)} aria-label="이전 달">
-          ‹
+      <div className="flex items-center gap-1 py-3">
+        <button
+          type="button"
+          className="grid size-6 place-items-center text-faint hover:text-foreground"
+          onClick={() => shiftMonth(-1)}
+          aria-label="이전 달"
+        >
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
         </button>
-        <span className="cal-title">{monthFmt.format(new Date(year, month0, 1))}</span>
-        <button type="button" className="cal-nav" onClick={() => shiftMonth(1)} aria-label="다음 달">
-          ›
+        <span className="text-md font-semibold tabular-nums">
+          {monthFmt.format(new Date(year, month0, 1))}
+        </span>
+        <button
+          type="button"
+          className="grid size-6 place-items-center text-faint hover:text-foreground"
+          onClick={() => shiftMonth(1)}
+          aria-label="다음 달"
+        >
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
         </button>
-        <button type="button" className="cal-today" onClick={goToday}>
+        <span className="flex-1" />
+        <button
+          type="button"
+          className="border border-input px-2 py-0.5 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground"
+          onClick={goToday}
+        >
           오늘
         </button>
       </div>
 
-      <div className="cal-grid cal-weekdays">
+      <div className="grid grid-cols-7">
         {WEEKDAYS.map((w, i) => (
-          <span key={w} className={`cal-wd${i === 0 ? ' sun' : i === 6 ? ' sat' : ''}`}>
+          <span
+            key={w}
+            className={`pb-1 pl-1 text-2xs ${i === 0 ? 'text-holiday' : 'text-faint'}`}
+          >
             {w}
           </span>
         ))}
       </div>
 
-      <div className="cal-grid cal-days">
+      {/* 행 높이를 미리 고정한다 — 공휴일·일정이 비동기로 들어오면서 줄이 생기면
+          그 행만 커져 아래가 밀린다 (docs/ui-invariants.md #4) */}
+      <div className="grid grid-cols-7 border-t border-l border-border">
         {grid.map((c) => {
           const lines = layout.lines[c.str] ?? [];
           const hidden = layout.hidden[c.str] ?? 0;
@@ -250,16 +274,14 @@ export function CalendarView({ userId }: { userId: string }) {
             rows.push(ln);
           }
           const inSel = sel && c.str >= sel.from && c.str <= sel.to;
+          const isHoliday = c.dow === 0 || isDayOff(holidays[c.str]);
           return (
             <button
               type="button"
               key={c.str}
-              className={
-                `cal-cell${c.inMonth ? '' : ' outside'}` +
-                `${c.dow === 0 || isDayOff(holidays[c.str]) ? ' sun' : c.dow === 6 ? ' sat' : ''}` +
-                `${c.str === todayStr ? ' today' : ''}${c.str === picked ? ' picked' : ''}` +
-                `${inSel ? ' in-range' : ''}`
-              }
+              className={`relative flex h-18 flex-col max-sm:h-16 items-stretch gap-px border-r border-b border-border p-1 text-left ${
+                inSel ? 'bg-accent' : c.str === picked ? 'bg-secondary' : 'hover:bg-accent'
+              }`}
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 // 터치는 첫 요소가 포인터를 붙잡아 다른 칸의 enter 가 안 온다 — 놓아준다
@@ -289,45 +311,69 @@ export function CalendarView({ userId }: { userId: string }) {
                 setPicked(c.str);
               }}
             >
-              <span className="cal-day">{c.day}</span>
+              <span
+                className={`mb-0.5 self-start px-1 text-2xs tabular-nums ${
+                  c.str === todayStr
+                    ? 'bg-foreground text-background'
+                    : !c.inMonth
+                      ? 'text-control'
+                      : isHoliday
+                        ? 'text-holiday'
+                        : 'text-foreground'
+                }`}
+              >
+                {c.day}
+              </span>
 
-              <span className="cal-cell-list">
+              <span className="flex min-h-0 flex-1 flex-col gap-px overflow-hidden">
                 {rows.map((ln, i) =>
                   !ln ? (
-                    <span key={`gap${i}`} className="cal-chip cal-chip-gap" />
+                    <span key={`gap${i}`} className="h-3 shrink-0" />
                   ) : ln.holiday ? (
                     <span
                       key={ln.key}
-                      className={`cal-chip cal-holiday${isDayOff([ln.holiday]) ? '' : ' off-duty'}`}
+                      className={`h-3 shrink-0 truncate text-2xs ${
+                        isDayOff([ln.holiday]) ? 'text-holiday' : 'text-faint'
+                      }`}
                       title={ln.holiday}
                     >
-                      <span className="cal-chip-t">{ln.holiday}</span>
+                      {ln.holiday}
                     </span>
                   ) : (
                     <span
                       key={ln.key}
-                      className={
-                        `cal-chip k-${kindOf(ln.occurrence!.event).id}` +
-                        `${ln.span ? ' cal-bar' : ''}${ln.head ? '' : ' cont'}${ln.tail ? '' : ' open'}`
-                      }
+                      className={`flex h-3 shrink-0 items-center gap-1 overflow-hidden text-2xs ${
+                        ln.span ? 'bg-secondary px-0.5' : ''
+                      }`}
                       title={ln.occurrence!.event.title}
                     >
                       {ln.head && <KindIcon kind={ln.occurrence!.event.kind} size={9} />}
-                      {ln.head && <span className="cal-chip-t">{ln.occurrence!.event.title}</span>}
+                      {ln.head && (
+                        <span className="truncate text-foreground">
+                          {ln.occurrence!.event.title}
+                        </span>
+                      )}
                     </span>
                   ),
                 )}
               </span>
-              {hidden > 0 && <span className="cal-chip-more">+{hidden}</span>}
+              {hidden > 0 && (
+                <span className="absolute right-1 bottom-0.5 text-2xs tabular-nums text-faint">
+                  +{hidden}
+                </span>
+              )}
             </button>
           );
         })}
       </div>
 
-      <div className="cal-day-head">
-        <span className="cal-day-date">{dayLabel(picked)}</span>
+      <div className="flex items-baseline gap-2 border-b border-foreground pt-6 pb-1.5">
+        <span className="text-md font-semibold tabular-nums">{dayLabel(picked)}</span>
         {(holidays[picked] ?? []).map((name) => (
-          <span key={name} className={`badge cal-badge${isDayOff([name]) ? ' holiday' : ''}`}>
+          <span
+            key={name}
+            className={`text-2xs ${isDayOff([name]) ? 'text-holiday' : 'text-muted-foreground'}`}
+          >
             {name}
           </span>
         ))}
@@ -335,10 +381,10 @@ export function CalendarView({ userId }: { userId: string }) {
 
       {/* 한 줄로 적고 엔터. 잘못 읽을 수 있으니 해석 결과를 저장 전에 그대로 보여준다 */}
       {!adding && (
-        <div className="cal-compose">
+        <div className="relative pt-2">
           <input
             ref={inputRef}
-            className="cal-compose-input"
+            className="w-full border border-input px-2 py-1.5 text-sm outline-none placeholder:text-control focus:border-foreground"
             value={text}
             aria-label="일정 한 줄로 적기"
             placeholder="8/10-13 제주도 여행"
@@ -356,9 +402,9 @@ export function CalendarView({ userId }: { userId: string }) {
           />
 
           {text.trim() ? (
-            <div className="cal-preview">
-              <span className="cal-preview-when">
-                {draft.yearly && <span className="cal-preview-yearly">매년 </span>}
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <span className="text-2xs tabular-nums text-muted-foreground">
+                {draft.yearly && <span className="text-foreground">매년 </span>}
                 {shortDay(draft.date)}
                 {draft.end_date && ` ~ ${shortDay(draft.end_date)}`}
                 {draft.end_date && ` · ${spanLabel(draft.date, draft.end_date, draft.kind)}`}
@@ -367,28 +413,31 @@ export function CalendarView({ userId }: { userId: string }) {
 
               <button
                 type="button"
-                className="cal-preview-kind"
+                className="flex items-center gap-1 border border-input px-1.5 py-px text-2xs text-muted-foreground hover:border-foreground hover:text-foreground"
                 onClick={() => setKindOpen((v) => !v)}
                 title="종류 바꾸기"
               >
                 <KindIcon kind={draft.kind} size={11} />
                 {kindOf({ kind: draft.kind }).label}
-                <span className="cal-preview-caret">▾</span>
               </button>
 
               <button
                 type="button"
-                className={`cal-preview-toggle${draft.yearly ? ' on' : ''}`}
+                className={`border px-1.5 py-px text-2xs ${
+                  draft.yearly
+                    ? 'border-foreground bg-foreground text-background'
+                    : 'border-input text-muted-foreground hover:border-foreground'
+                }`}
                 onClick={() => setYearlyPick(!draft.yearly)}
               >
                 매년
               </button>
 
-              <span className="cal-preview-gap" />
+              <span className="flex-1" />
 
               <button
                 type="button"
-                className="cal-preview-more"
+                className="border border-input px-1.5 py-px text-2xs text-muted-foreground hover:border-foreground hover:text-foreground"
                 onClick={() => {
                   setEditing(null);
                   setAdding(draft);
@@ -399,7 +448,7 @@ export function CalendarView({ userId }: { userId: string }) {
               </button>
               <button
                 type="button"
-                className="cal-preview-save"
+                className="bg-foreground px-2 py-px text-2xs text-background disabled:opacity-30"
                 disabled={!draft.title}
                 onClick={() => void submitLine()}
               >
@@ -407,18 +456,23 @@ export function CalendarView({ userId }: { userId: string }) {
               </button>
             </div>
           ) : (
-            <p className="cal-compose-hint">
-              날짜를 끌면 여러 날 일정 · <b>내일 3시 팀 미팅</b> 처럼 적어도 돼요
+            <p className="mt-1 text-2xs text-faint">
+              날짜를 끌면 여러 날 일정 ·{' '}
+              <b className="font-medium text-muted-foreground">내일 3시 팀 미팅</b> 처럼 적어도 돼요
             </p>
           )}
 
           {kindOpen && text.trim() && (
-            <div className="cal-f-kinds cal-preview-kinds">
+            <div className="absolute top-full right-0 z-20 mt-1 flex flex-wrap gap-px border border-input bg-popover p-1">
               {EVENT_KINDS.map((k) => (
                 <button
                   key={k.id}
                   type="button"
-                  className={`cal-f-kind k-${k.id}${draft.kind === k.id ? ' on' : ''}`}
+                  className={`flex items-center gap-1 px-2 py-1 text-2xs ${
+                    draft.kind === k.id
+                      ? 'bg-foreground text-background'
+                      : 'text-muted-foreground hover:bg-accent'
+                  }`}
                   onClick={() => {
                     setKindPick(k.id);
                     if (k.id === 'birthday' || k.id === 'anniversary') setYearlyPick(true);
@@ -445,9 +499,9 @@ export function CalendarView({ userId }: { userId: string }) {
         />
       )}
 
-      <ul className="cal-list">
+      <ul className="m-0 list-none p-0">
         {dayList.map((o) => (
-          <li key={`${o.event.id}:${o.date}`} className="cal-item">
+          <li key={`${o.event.id}:${o.date}`} className="border-b border-border">
             {editing?.id === o.event.id ? (
               <EventForm
                 initial={o.event}
@@ -462,21 +516,39 @@ export function CalendarView({ userId }: { userId: string }) {
                 }}
               />
             ) : (
-              <button type="button" className="cal-item-btn" onClick={() => setEditing(o.event)}>
-                <span className="cal-item-time">{timeLabel(o.event)}</span>
+              <button
+                type="button"
+                className="flex w-full items-center gap-2 py-2 text-left hover:bg-accent"
+                onClick={() => setEditing(o.event)}
+              >
+                <span className="w-11 shrink-0 text-2xs tabular-nums text-faint">
+                  {timeLabel(o.event)}
+                </span>
                 <KindIcon kind={o.event.kind} />
-                <span className="cal-item-title">{o.event.title}</span>
-                {o.event.yearly && <span className="badge cal-badge">매년</span>}
-                {nthLabel(o) && <span className="badge cal-badge nth">{nthLabel(o)}</span>}
+                <span className="truncate text-base">{o.event.title}</span>
+                {o.event.yearly && (
+                  <span className="shrink-0 border border-rule px-1.5 py-px text-2xs text-muted-foreground">
+                    매년
+                  </span>
+                )}
+                {nthLabel(o) && (
+                  <span className="shrink-0 border border-rule px-1.5 py-px text-2xs tabular-nums text-muted-foreground">
+                    {nthLabel(o)}
+                  </span>
+                )}
                 {o.endDate !== o.date && (
                   <>
-                    <span className="badge cal-badge">
+                    <span className="shrink-0 border border-rule px-1.5 py-px text-2xs tabular-nums text-muted-foreground">
                       {rangeLabel(o)} · {spanLabel(o.date, o.endDate, o.event.kind)}
                     </span>
-                    <span className="badge cal-badge nth">{dayNoLabel(o, picked)}</span>
+                    <span className="shrink-0 text-2xs tabular-nums text-faint">
+                      {dayNoLabel(o, picked)}
+                    </span>
                   </>
                 )}
-                {o.event.note && <span className="cal-item-note">{o.event.note}</span>}
+                {o.event.note && (
+                  <span className="truncate text-2xs text-faint">{o.event.note}</span>
+                )}
               </button>
             )}
           </li>
@@ -484,7 +556,7 @@ export function CalendarView({ userId }: { userId: string }) {
       </ul>
 
       {!loading && dayList.length === 0 && !adding && (
-        <p className="cal-empty">이 날엔 일정이 없어요</p>
+        <p className="py-6 text-center text-sm text-faint">이 날엔 일정이 없어요</p>
       )}
     </div>
   );
@@ -548,7 +620,7 @@ function EventForm({
 
   return (
     <div
-      className="cal-form"
+      className="flex flex-col gap-2 border-b border-border py-3"
       onKeyDown={(e) => {
         // 한글 조합 중의 Enter 는 흘려보낸다 (WebKit 은 keydown 을 두 번 보내 두 번 저장된다)
         if (e.nativeEvent.isComposing || e.keyCode === 229) return;
@@ -561,19 +633,23 @@ function EventForm({
     >
       <input
         ref={titleRef}
-        className="cal-f-title"
+        className="w-full border border-input px-2 py-1 text-sm outline-none focus:border-foreground text-base"
         value={title}
         placeholder="무슨 일정인가요"
         spellCheck={false}
         onChange={(e) => setTitle(e.target.value)}
       />
 
-      <div className="cal-f-kinds">
+      <div className="flex flex-wrap gap-px">
         {EVENT_KINDS.map((k) => (
           <button
             key={k.id}
             type="button"
-            className={`cal-f-kind k-${k.id}${kind === k.id ? ' on' : ''}`}
+            className={`flex items-center gap-1 border px-2 py-1 text-2xs ${
+              kind === k.id
+                ? 'border-foreground bg-foreground text-background'
+                : 'border-input text-muted-foreground hover:border-foreground'
+            }`}
             onClick={() => pickKind(k.id)}
           >
             <KindIcon kind={k.id} size={13} />
@@ -582,18 +658,18 @@ function EventForm({
         ))}
       </div>
 
-      <div className="cal-f-row">
+      <div className="flex flex-wrap items-center gap-1.5">
         <input
           type="date"
-          className="cal-f-date"
+          className="border border-input px-2 py-1 text-sm outline-none focus:border-foreground tabular-nums"
           value={date}
           aria-label="시작일"
           onChange={(e) => moveStart(e.target.value)}
         />
-        <span className="cal-f-tilde">~</span>
+        <span className="text-2xs text-faint">~</span>
         <input
           type="date"
-          className="cal-f-date"
+          className="border border-input px-2 py-1 text-sm outline-none focus:border-foreground tabular-nums"
           value={endDate}
           min={date}
           aria-label="끝나는 날 (비우면 하루)"
@@ -602,7 +678,7 @@ function EventForm({
         {endDate ? (
           <button
             type="button"
-            className="cal-f-clear"
+            className="border border-input px-2 py-0.5 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground"
             onClick={() => setEndDate('')}
             title="하루짜리로"
           >
@@ -611,58 +687,63 @@ function EventForm({
         ) : (
           <button
             type="button"
-            className="cal-f-clear"
+            className="border border-input px-2 py-0.5 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground"
             onClick={() => setEndDate(addDays(date, 1))}
             title="여러 날로"
           >
             여러 날
           </button>
         )}
-        {span && <span className="cal-f-span">{span}</span>}
+        {span && <span className="text-2xs tabular-nums text-muted-foreground">{span}</span>}
       </div>
 
-      <div className="cal-f-row cal-f-opts">
+      <div className="flex flex-wrap items-center gap-1.5">
         <input
           type="time"
-          className="cal-f-time"
+          className="border border-input px-2 py-1 text-sm outline-none focus:border-foreground tabular-nums"
           value={time}
           aria-label="시각 (비우면 종일)"
           onChange={(e) => setTime(e.target.value)}
         />
         {time && (
-          <button type="button" className="cal-f-clear" onClick={() => setTime('')} title="종일로">
+          <button type="button" className="border border-input px-2 py-0.5 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground" onClick={() => setTime('')} title="종일로">
             종일
           </button>
         )}
-        <label className="cal-f-check">
-          <input type="checkbox" checked={yearly} onChange={(e) => setYearly(e.target.checked)} />
+        <label className="flex cursor-pointer items-center gap-1.5 text-2xs text-muted-foreground">
+          <input
+            type="checkbox"
+            className="size-3.5 appearance-none border border-control checked:bg-control"
+            checked={yearly}
+            onChange={(e) => setYearly(e.target.checked)}
+          />
           매년 반복
         </label>
       </div>
 
       {yearly && (
-        <p className="cal-f-hint">
+        <p className="text-2xs text-faint">
           적은 날짜를 '원년'으로 세서 해마다 <b>N주년</b>을 붙여 보여줍니다.
         </p>
       )}
 
       <input
-        className="cal-f-note"
+        className="w-full border border-input px-2 py-1 text-sm outline-none focus:border-foreground"
         value={note}
         placeholder="메모 (선택)"
         spellCheck={false}
         onChange={(e) => setNote(e.target.value)}
       />
 
-      <div className="cal-f-actions">
-        <button type="button" className="cal-f-save" onClick={submit} disabled={!title.trim()}>
+      <div className="flex items-center gap-1 pt-1">
+        <button type="button" className="bg-foreground px-3 py-1 text-2xs text-background disabled:opacity-30" onClick={submit} disabled={!title.trim()}>
           저장
         </button>
-        <button type="button" className="cal-f-cancel" onClick={onCancel}>
+        <button type="button" className="border border-input px-2 py-0.5 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground" onClick={onCancel}>
           취소
         </button>
         {onDelete && (
-          <button type="button" className="cal-f-del" onClick={() => void onDelete()}>
+          <button type="button" className="ml-auto border border-destructive px-2 py-0.5 text-2xs text-destructive hover:bg-destructive hover:text-background" onClick={() => void onDelete()}>
             삭제
           </button>
         )}

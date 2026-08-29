@@ -1,20 +1,17 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
 import { useJournal } from '../hooks/useJournal';
 import { useUpdater } from '../hooks/useUpdater';
 import { useWorkspace } from '../hooks/useWorkspace';
 import { useTrayMenu } from '../hooks/useTrayMenu';
 import { useReminders } from '../hooks/useReminders';
+import { useWindowFocus } from '../hooks/useWindowFocus';
 import { openQuickWindow, useHotkey } from '../hooks/useHotkey';
 import { isTauri } from '../lib/platform';
-import { VIEWS, VIEW_LABEL } from '../lib/category';
-import { KEY } from '../lib/keys';
+import { CONTEXTS, CONTEXT_LABEL, VIEWS, VIEW_LABEL } from '../lib/category';
 import { nextReminderAt } from '../lib/date';
 import { DaySection } from './DaySection';
-import { NotesView } from './NotesView';
-import { QuickFind } from './QuickFind';
 import { CalendarView } from './CalendarView';
 import { SettingsMenu } from './SettingsMenu';
 import { LoadingScreen } from './LoadingScreen';
@@ -49,57 +46,14 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const { hotkey, setHotkey, status: hotkeyStatus, error: hotkeyError } = useHotkey();
   const { context, setContext, view, setView } = useWorkspace();
   const [focusId, setFocusId] = useState<string | null>(null);
-  const [findOpen, setFindOpen] = useState(false);
-  // 빠른 찾기에서 '펼치기' 로 건너온 메모
-  const [jumpTo, setJumpTo] = useState<string | null>(null);
   const dayRefs = useRef(new Map<string, HTMLElement>());
   const sentinelRef = useRef<HTMLDivElement>(null);
   const didInit = useRef(false);
   const loadingMore = useRef(false);
   const prevHeight = useRef(0);
 
-  // 동기화: 창 포커스 / 탭 가시성 복귀 시 refetch (Tauri 네이티브 포커스 포함)
-  useEffect(() => {
-    const onFocus = () => void refetch();
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') void refetch();
-    };
-    window.addEventListener('focus', onFocus);
-    document.addEventListener('visibilitychange', onVisible);
-
-    let unlisten: (() => void) | undefined;
-    if (isTauri)
-      getCurrentWindow()
-      .onFocusChanged(({ payload: focused }) => {
-        if (focused) void refetch();
-      })
-      .then((fn) => {
-        unlisten = fn;
-      })
-      .catch(() => {});
-
-    return () => {
-      window.removeEventListener('focus', onFocus);
-      document.removeEventListener('visibilitychange', onVisible);
-      unlisten?.();
-    };
-  }, [refetch]);
-
-  /**
-   * ⌘K — 어느 탭에 있든 메모를 꺼낸다.
-   * 메모를 쓰는 순간은 '할 일을 적다가 갑자기 계정이 필요해질 때' 라서,
-   * 메모 탭 안에만 두면 결국 탭을 찾아가는 일이 된다.
-   */
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
-        e.preventDefault();
-        setFindOpen((v) => !v);
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  // 동기화: 창이 앞으로 나오면 다시 읽는다 (웹 이벤트 + Tauri 네이티브 포커스)
+  useWindowFocus(() => void refetch());
 
   // 빠른 추가 창에서 항목이 들어오면 바로 반영
   useEffect(() => {
@@ -148,13 +102,9 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     }
   }, [days]);
 
-  // 공간·뷰 전환 시: 할 일은 '오늘' 섹션을 맨 위로, 메모는 맨 위로
+  // 공간·뷰 전환 시 '오늘' 섹션을 맨 위로
   useEffect(() => {
     if (loading) return;
-    if (view === 'notes') {
-      window.scrollTo(0, 0);
-      return;
-    }
     const el = dayRefs.current.get(todayStr);
     if (el) el.scrollIntoView({ block: 'start' });
   }, [context, view, loading, todayStr]);
@@ -210,93 +160,97 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   if (loading) return <LoadingScreen />;
 
   return (
-    <div className="app">
+    <div className="relative min-h-dvh bg-background font-sans text-foreground">
       {update && (
-        <div className="update-banner">
-          <span className="update-msg">
-            새 버전 <b>{update.version}</b> 이 있어요
+        <div className="flex items-center justify-between gap-3 border-b border-border bg-secondary px-6 py-2">
+          <span className="text-xs text-muted-foreground">
+            새 버전 <b className="font-medium text-foreground">{update.version}</b> 이 있어요
           </span>
-          <div className="update-actions">
-            <button type="button" className="update-btn" onClick={install} disabled={status === 'downloading'}>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              className="border border-foreground px-2.5 py-0.5 text-2xs text-foreground hover:bg-foreground hover:text-background disabled:opacity-50"
+              onClick={install}
+              disabled={status === 'downloading'}
+            >
               {status === 'downloading' ? '설치 중…' : status === 'error' ? '다시 시도' : '업데이트'}
             </button>
-            <button type="button" className="update-x" aria-label="나중에" onClick={dismiss}>
-              ×
+            <button
+              type="button"
+              className="grid size-6 place-items-center text-faint hover:text-foreground"
+              aria-label="나중에"
+              onClick={dismiss}
+            >
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
             </button>
           </div>
         </div>
       )}
 
-      <div className={`tabbar tabbar-${context}`} role="tablist" aria-label="뷰 선택">
-        {VIEWS.map((v) => (
-          <button
-            key={v}
-            type="button"
-            role="tab"
-            aria-selected={view === v}
-            className={`tab${view === v ? ' active' : ''}`}
-            onClick={() => setView(v)}
-          >
-            {VIEW_LABEL[v]}
-          </button>
-        ))}
-      </div>
+      <header className="sticky top-0 z-30 border-b border-border bg-background">
+        <div className="mx-auto flex h-12 max-w-2xl items-center justify-between px-6">
+          <nav className="flex items-center gap-4" role="tablist" aria-label="뷰 선택">
+            {VIEWS.map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="tab"
+                aria-selected={view === v}
+                className={`text-sm ${
+                  view === v ? 'font-medium text-foreground' : 'text-faint hover:text-muted-foreground'
+                }`}
+                onClick={() => setView(v)}
+              >
+                {VIEW_LABEL[v]}
+              </button>
+            ))}
+          </nav>
 
-      <div className="corner-actions">
-        {/* 키를 아는 사람만 쓰는 기능이 되지 않게 손으로도 열 수 있게 둔다 */}
-        <button
-          type="button"
-          className="find-icon"
-          aria-label="빠른 찾기"
-          title={`메모 빠른 찾기 (${KEY.mod}K)`}
-          onClick={() => setFindOpen(true)}
-        >
-          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-            <circle cx="11" cy="11" r="6.5" />
-            <path d="m16 16 4.5 4.5" />
-          </svg>
-        </button>
+          <div className="flex items-center gap-3.5">
+            {/* 공간 전환을 설정 안에서 꺼냈다 — 하루에도 여러 번 오가는 것이라 한 번에 눌려야 한다 */}
+            <div className="flex border border-input" role="group" aria-label="공간 선택">
+              {CONTEXTS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-pressed={context === c}
+                  className={`px-2.5 py-0.5 text-xs ${
+                    context === c
+                      ? 'bg-foreground text-background'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                  onClick={() => setContext(c)}
+                >
+                  {CONTEXT_LABEL[c]}
+                </button>
+              ))}
+            </div>
 
-        <SettingsMenu
-          context={context}
-          setContext={setContext}
-          theme={theme}
-          setTheme={setTheme}
-          onLogout={onLogout}
-          hotkey={hotkey}
-          setHotkey={setHotkey}
-          hotkeyStatus={hotkeyStatus}
-          hotkeyError={hotkeyError}
-        />
-      </div>
+            <SettingsMenu
+              theme={theme}
+              setTheme={setTheme}
+              onLogout={onLogout}
+              hotkey={hotkey}
+              setHotkey={setHotkey}
+              hotkeyStatus={hotkeyStatus}
+              hotkeyError={hotkeyError}
+            />
+          </div>
+        </div>
+      </header>
 
-      {error && <p className="msg error">{error}</p>}
+      <main className="relative mx-auto max-w-2xl px-6">
+        {error && (
+          <p className="my-2 border border-destructive px-3 py-2 text-sm text-destructive">{error}</p>
+        )}
 
-      {findOpen && (
-        <QuickFind
-          category={context}
-          onClose={() => setFindOpen(false)}
-          onOpenNote={(noteId, cat) => {
-            setContext(cat);
-            setView('notes');
-            setJumpTo(noteId);
-          }}
-        />
-      )}
-
-      {view === 'notes' ? (
-        <NotesView
-          userId={user.id}
-          category={context}
-          setCategory={setContext}
-          openNoteId={jumpTo}
-          onOpened={() => setJumpTo(null)}
-        />
-      ) : view === 'calendar' ? (
+      {view === 'calendar' ? (
         <CalendarView userId={user.id} />
       ) : (
-      <div className="journal">
-        <div ref={sentinelRef} className="sentinel" />
+      <div className="flex flex-col">
+        <div ref={sentinelRef} className="h-px" />
         {visibleDays.map((section) => (
             <DaySection
               key={section.dateStr}
@@ -322,6 +276,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
         ))}
       </div>
       )}
+      </main>
     </div>
   );
 }

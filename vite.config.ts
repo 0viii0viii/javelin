@@ -1,7 +1,8 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, URL as NodeURL } from "node:url";
 
 // @ts-expect-error process is a nodejs global
 const host = process.env.TAURI_DEV_HOST;
@@ -16,6 +17,7 @@ const base = isWeb ? "/todo/" : "/";
 export default defineConfig(async () => ({
   plugins: [
     react(),
+    tailwindcss(),
     // PWA 는 웹 빌드에만 붙인다 (데스크톱 앱에 서비스워커는 불필요하고 캐시가 꼬인다)
     ...(isWeb
       ? [
@@ -32,8 +34,8 @@ export default defineConfig(async () => ({
               start_url: base,
               scope: base,
               display: "standalone",
-              background_color: "#0a0d12",
-              theme_color: "#0a0d12",
+              background_color: "#0f1216",
+              theme_color: "#0f1216",
               icons: [
                 { src: "icon-192.png", sizes: "128x128", type: "image/png" },
                 { src: "icon-512.png", sizes: "512x512", type: "image/png" },
@@ -68,6 +70,10 @@ export default defineConfig(async () => ({
   ],
 
   base,
+
+  resolve: {
+    alias: { "@": fileURLToPath(new NodeURL("./src", import.meta.url)) },
+  },
 
   // 알람 창(alarm.html)·빠른 추가 창(quick.html)은 데스크톱 전용이라 웹 빌드에서는 뺀다.
   build: {

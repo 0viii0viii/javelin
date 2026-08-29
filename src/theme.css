@@ -1,0 +1,182 @@
+/* ===================================================================
+   디자인 토큰 — 이 파일이 유일한 원본이다.
+   값은 '할 일 저널 — 괘선' 시안에서 그대로 뽑았다 (docs/design.md).
+
+   Tailwind 기본 스케일을 의도적으로 **지운다**. 산문 규칙이 아니라
+   표현 자체를 불가능하게 만드는 게 목적이다:
+     rounded-lg  → 클래스가 생성되지 않음 (모서리는 항상 각지다)
+     shadow-sm   → 없음 (경계는 헤어라인이 만든다)
+     bg-slate-50 → 없음 (아래 토큰 밖의 색은 쓸 수 없다)
+   =================================================================== */
+
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/preflight.css' layer(base);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+/* Tailwind 의 dark: 를 우리 테마 스위치에 연결한다.
+   useTheme 이 <html data-theme="dark"> 를 세운다 — 기본값 .dark 클래스가 아니다.
+   이걸 빼먹으면 shadcn 컴포넌트의 다크 스타일이 통째로 죽는다. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@theme {
+  /* 노치·다이나믹 아일랜드·홈 인디케이터 등 OS 가 알려주는 안전 영역.
+     브라우저 탭에서는 0 이고, 홈 화면 PWA(standalone)에서만 값이 잡힌다. */
+  --sat: env(safe-area-inset-top, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+
+  /* ── 기본 스케일 제거 ── */
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --blur-*: initial;
+  --font-*: initial;
+
+  /* 흰색·검정은 팔레트가 아니라 절대값이라 남긴다 (shadcn 이 text-white 를 쓴다). */
+  --color-white: #ffffff;
+  --color-black: #000000;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  /* ── 서체 ──
+     한글 폰트를 generic 앞에 둔다 (docs/ui-invariants.md #7). */
+  --font-sans: 'IBM Plex Sans KR', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* ── 글자 크기 ──
+     Tailwind 기본(12/14/16)이 아니라 시안에서 뽑은 값이다.
+     shadcn 도 text-xs/text-sm 을 쓰므로 자동으로 이 스케일을 따른다. */
+  --text-*: initial;
+  --text-2xs: 10.5px;
+  --text-2xs--line-height: 1.4;
+  --text-xs: 11.5px;
+  --text-xs--line-height: 1.45;
+  --text-sm: 13px;
+  --text-sm--line-height: 1.5;
+  --text-base: 14.5px;
+  --text-base--line-height: 1.55;
+  --text-md: 15px;
+  --text-md--line-height: 1.5;
+  --text-lg: 19px;
+  --text-lg--line-height: 1.3;
+  /* 알람 다이얼의 분 표시 — 화면에서 이 크기가 필요한 유일한 자리 */
+  --text-2xl: 34px;
+  --text-2xl--line-height: 1;
+
+  /* ── 색 (라이트) ──
+     shadcn 이 기대하는 이름을 쓰되 값은 우리 것이다. */
+  --color-background: #ffffff;
+  --color-foreground: #17181b;
+  --color-card: #ffffff;
+  --color-card-foreground: #17181b;
+  --color-popover: #ffffff;
+  --color-popover-foreground: #17181b;
+  --color-primary: #17181b;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #f4f6f7;
+  --color-secondary-foreground: #17181b;
+  --color-muted: #f4f6f7;
+  --color-muted-foreground: #7c828a;
+  --color-accent: #f4f6f7;
+  --color-accent-foreground: #17181b;
+  --color-destructive: #d0442c;
+  --color-destructive-foreground: #ffffff;
+  --color-border: #eef0f2;
+  --color-input: #dde1e5;
+  --color-ring: #17181b;
+
+  /* ── 앱 전용 ── */
+  --color-faint: #a9aeb4;      /* 날짜 라벨, 완료 항목 */
+  --color-sub: #4a4f56;        /* 하위 항목 본문 */
+  --color-control: #c2c7cd;    /* 체크박스 테두리·채움 */
+  --color-control-sub: #d3d8dd;/* 하위 체크박스, 취소선 */
+  --color-rule: #dde1e5;       /* 배지 테두리 (행 괘선보다 진함) */
+  /* 공휴일·일요일. destructive(삭제·오류)와 따로 둔다 — 여기서 빨강은 '위험'이 아니라 정보다. */
+  --color-holiday: #c0453a;
+
+  /* ── 모서리: 각진 것만 ── */
+  --radius: 0px;
+  --radius-none: 0px;
+}
+
+/* 다크 — 원본 토큰만 다시 잡는다. */
+:root[data-theme='dark'] {
+  --color-background: #0f1216;
+  --color-foreground: #dde2e7;
+  --color-card: #0f1216;
+  --color-card-foreground: #dde2e7;
+  --color-popover: #151a1f;
+  --color-popover-foreground: #dde2e7;
+  --color-primary: #dde2e7;
+  --color-primary-foreground: #0f1216;
+  --color-secondary: #1b1f24;
+  --color-secondary-foreground: #dde2e7;
+  --color-muted: #1b1f24;
+  --color-muted-foreground: #7d858e;
+  --color-accent: #1b1f24;
+  --color-accent-foreground: #dde2e7;
+  --color-destructive: #e2946f;
+  --color-destructive-foreground: #0f1216;
+  --color-border: #1b1f24;
+  --color-input: #2b333b;
+  --color-ring: #dde2e7;
+
+  --color-faint: #5c646d;
+  --color-sub: #aeb5bc;
+  --color-control: #3d454e;
+  --color-control-sub: #333b44;
+  --color-rule: #2b333b;
+  --color-holiday: #d98274;
+}
+
+/* ===================================================================
+   앱 전역 — preflight 가 덮지 않는, 이 앱만의 기본값.
+   =================================================================== */
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+  }
+
+  body {
+    background: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-input);
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-control);
+  }
+
+  /*
+   * iOS 는 16px 미만인 입력칸에 포커스가 가면 화면을 확대하고, 빠져나와도 그대로 둔다.
+   * 그래서 좁은 화면에서는 입력칸을 예외 없이 16px 로 맞춘다.
+   * (docs/ui-invariants.md #9 — 새 입력칸을 만들 때마다 걸리는 함정이라 개별 지정이 아니라
+   *  요소 단위로 건다.)
+   */
+  @media (max-width: 640px) {
+    input,
+    textarea,
+    [contenteditable='true'] {
+      font-size: 16px;
+    }
+  }
+}
