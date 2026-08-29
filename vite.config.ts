@@ -27,17 +27,17 @@ export default defineConfig(async () => ({
             injectRegister: null,
             includeAssets: ["icon-192.png", "icon-512.png"],
             manifest: {
-              name: "할 일",
-              short_name: "할 일",
-              description: "업무·일상을 나눠 적는 할 일과 메모",
+              name: "javelin",
+              short_name: "javelin",
+              description: "업무·일상을 나눠 적는 할 일 · 일정 · 개인정보",
               lang: "ko",
               start_url: base,
               scope: base,
               display: "standalone",
-              background_color: "#0f1216",
-              theme_color: "#0f1216",
+              background_color: "#ffffff",
+              theme_color: "#ffffff",
               icons: [
-                { src: "icon-192.png", sizes: "128x128", type: "image/png" },
+                { src: "icon-192.png", sizes: "192x192", type: "image/png" },
                 { src: "icon-512.png", sizes: "512x512", type: "image/png" },
                 {
                   src: "icon-512.png",

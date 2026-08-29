@@ -81,8 +81,8 @@ p.is-empty::before { content: attr(data-placeholder) }  /* 안내 문구가 나�
 
 ## 4. 캘린더 행 높이는 미리 고정해야 한다
 
-```css
-.cal .cal-grid:not(.cal-weekdays) { grid-auto-rows: 74px }
+```
+CalendarView 의 날짜 칸:  h-18   (좁은 화면 max-sm:h-16)
 ```
 
 공휴일과 일정이 **비동기로** 들어온다. 높이를 내용에 맡기면 줄이 생기는 순간 그 행만
@@ -131,32 +131,38 @@ Tailwind/shadcn 없이 두는 선택도 합리적이다.
 ## 7. 한글 폰트는 generic `monospace` 보다 앞에
 
 ```css
---font-ui: 'DM Mono', ui-monospace, …, 'Apple SD Gothic Neo', monospace;
+--font-sans: 'IBM Plex Sans KR', ui-sans-serif, system-ui, sans-serif;
 ```
 
 취향이 아니라 플랫폼 사실이다. 뒤에 두면 한글이 플랫폼 대체 폰트로 떨어져
 **줄마다 굵기와 크기가 튄다.** 새 폰트를 고르더라도 한글 폰트를 generic 앞에 두는 순서는 유지.
+(`src/theme.css` 의 `@theme`.)
 
 **확인법**: 한글과 영문이 섞인 항목에서 줄마다 굵기가 달라 보이지 않는가.
 
 ## 8. 오버레이는 아래를 막지 않는다
 
-```css
-.toast-area { pointer-events: none }
-.toast      { pointer-events: auto }
+화면을 덮는 컨테이너는 `pointer-events: none`, 그 안의 실제 요소만 `auto` 로 되돌린다.
+
+```
+덮는 컨테이너  pointer-events-none
+실제 알맹이    pointer-events-auto
 ```
 
-컨테이너가 화면을 덮으므로 자신은 클릭을 통과시키고 토스트만 받는다.
-새 오버레이(토스트·배너·플로팅)를 만들 때마다 같은 처리가 필요하다.
+지금 코드에 떠 있는 오버레이는 없다 — **다음에 만들 때를 위한 규칙**이다.
+안 지키면 보이지 않는 사각형이 화면을 먹어 아래를 못 누르게 된다.
 
-**확인법**: 토스트가 떠 있는 동안 그 뒤의 항목을 클릭할 수 있는가.
+**확인법**: 오버레이가 떠 있는 동안 그 뒤의 항목을 클릭할 수 있는가.
 
 ---
 
 ## 9. iOS 입력칸은 16px 미만이면 안 된다
 
 ```css
-@media (…) { .cal-compose-input, .sched-date, .auth input, … { font-size: 16px } }
+/* src/theme.css 의 @layer base */
+@media (max-width: 640px) {
+  input, textarea, [contenteditable='true'] { font-size: 16px }
+}
 ```
 
 iOS Safari 는 글자가 16px 보다 작은 입력칸에 포커스가 가면 **화면을 자동으로 확대**한다.
@@ -165,9 +171,23 @@ iOS Safari 는 글자가 16px 보다 작은 입력칸에 포커스가 가면 **�
 
 `viewport` 에 `maximum-scale` 을 거는 방법도 있지만 손가락 확대까지 막혀서 쓰지 않는다.
 
-**새 입력칸을 만들 때마다 이 목록에 추가해야 한다** — 빠뜨리면 그 칸에서만 화면이 튄다.
+전에는 입력칸을 하나씩 나열했는데 새로 만들 때마다 빠뜨렸다. **요소 단위로 거는 지금 방식은
+빠뜨릴 자리가 없다** — 목록으로 되돌리지 말 것.
 
 **확인법**: iPhone 에서 각 입력칸을 탭 → 화면이 확대되지 않는가.
+
+
+## 10. 앱 아이콘과 트레이 아이콘은 다른 파일이다
+
+트레이가 `default_window_icon()` 을 쓰면 메뉴바에 **잉크 사각형이 박힌다** — 앱 아이콘은
+배경이 있는 판이기 때문이다. 트레이는 배경 없는 마크(`icons/tray.png`)를 따로 쓰고,
+`icon_as_template(true)` 로 넘겨 macOS 가 메뉴바 밝기에 맞춰 칠하게 한다.
+이걸 빼면 다크 메뉴바에서 검은 마크가 보이지 않는다.
+
+로고 원본은 `src-tauri/icons/` 에 래스터로만 있다. 다시 만들 일이 생기면 축은 정확히 45°,
+최대 폭은 팁에서 35% 지점, 그립은 축 위 정중앙이다 — 이 셋이 어긋나면 눈에 띄게 어색해진다.
+
+**확인법**: 라이트/다크 메뉴바 양쪽에서 트레이 아이콘이 보이는가. Dock 아이콘이 사각형인가.
 
 ---
 
@@ -178,10 +198,3 @@ iOS Safari 는 글자가 16px 보다 작은 입력칸에 포커스가 가면 **�
 - **캘린더 lane 계산 · 반복 회차 · 날짜 라벨** — 전부 `src/lib/` 의 순수 함수다. CSS 와 무관.
 - **다크/라이트 전환 방식** — `<html data-theme>` 속성 + localStorage.
   Tailwind 의 다크 모드도 같은 속성을 쓰도록 설정하면 그대로 이어진다.
-
-## 같이 정리할 것
-
-- ⚠️ **`heon:theme-imperialdramon` 스킬이 아직 옛 배색(황제드라몬)을 규정하고 있다.**
-  새 토큰은 `src/theme.css` 로 옮겨갔으므로 이 스킬은 이제 틀린 지시다.
-  그대로 두면 에이전트가 계속 금색을 가져온다 — CLAUDE.md 보다 먼저 먹히는 자리라 꼭 정리할 것.
-- ~~`docs/architecture.md` 의 "코드 배치" 절 갱신~~ — 완료.

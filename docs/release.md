@@ -13,7 +13,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
         ├──► .github/workflows/release.yml
         │      create-release  ─ 초안 릴리즈를 '먼저 하나만' 만든다
         │                        + 지난 태그 이후 커밋으로 '이번 변경' 자동 작성
-        │      release (matrix, max-parallel: 1)
+        │      release (matrix, max-parallel: 1)   ← 산출물 이름은 productName(javelin)을 따른다
         │            macOS  → .dmg  (universal-apple-darwin)
         │            Windows→ .exe(NSIS) / .msi
         │                    + latest.json (업데이터 매니페스트) · .sig 서명

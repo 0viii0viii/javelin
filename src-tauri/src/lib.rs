@@ -49,8 +49,11 @@ pub fn run() {
             let menu = Menu::with_items(app, &[&show_i, &quit_i])?;
 
             TrayIconBuilder::with_id("main")
-                .icon(app.default_window_icon().unwrap().clone())
-                .tooltip("할 일")
+                // 앱 아이콘(잉크 판)을 그대로 쓰면 메뉴바에 검은 사각형이 박힌다.
+                // 트레이는 배경 없는 마크만 쓰고, macOS 가 밝기에 맞춰 칠하도록 템플릿으로 넘긴다.
+                .icon(tauri::include_image!("icons/tray.png"))
+                .icon_as_template(true)
+                .tooltip("javelin")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
