@@ -48,12 +48,21 @@ pub fn run() {
             let quit_i = MenuItem::with_id(app, "quit", "종료", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_i, &quit_i])?;
 
-            TrayIconBuilder::with_id("main")
-                // 앱 아이콘(잉크 판)을 그대로 쓰면 메뉴바에 검은 사각형이 박힌다.
-                // 트레이는 배경 없는 마크만 쓰고, macOS 가 밝기에 맞춰 칠하도록 템플릿으로 넘긴다.
+            // 트레이 아이콘 요구가 OS 마다 다르다.
+            //
+            // macOS — 메뉴바는 22pt 짜리 '템플릿 이미지'를 기대한다. 배경 없는 단색 마크를 주면
+            //   OS 가 알파만 읽어 메뉴바 밝기에 맞춰 칠한다. 그래서 라이트/다크 양쪽에서 보인다.
+            // Windows — 템플릿이라는 개념이 없다. 같은 검은 마크를 주면 어두운 작업 표시줄에서
+            //   그냥 사라진다. 그래서 판이 있는 앱 아이콘을 그대로 쓴다 (윈도우 앱들의 관행).
+            #[cfg(target_os = "macos")]
+            let tray = TrayIconBuilder::with_id("main")
                 .icon(tauri::include_image!("icons/tray.png"))
-                .icon_as_template(true)
-                .tooltip("javelin")
+                .icon_as_template(true);
+            #[cfg(not(target_os = "macos"))]
+            let tray = TrayIconBuilder::with_id("main")
+                .icon(tauri::include_image!("icons/32x32.png"));
+
+            tray.tooltip("javelin")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {

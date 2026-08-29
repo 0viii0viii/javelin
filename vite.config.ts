@@ -25,7 +25,7 @@ export default defineConfig(async () => ({
             registerType: "autoUpdate",
             // 등록은 src/lib/pwa.ts 에서 직접 한다 (업데이트 확인·새로고침까지 다루려고)
             injectRegister: null,
-            includeAssets: ["icon-192.png", "icon-512.png"],
+            includeAssets: ["icon-192.png", "icon-512.png", "icon-512-maskable.png", "favicon.png"],
             manifest: {
               name: "javelin",
               short_name: "javelin",
@@ -40,7 +40,9 @@ export default defineConfig(async () => ({
                 { src: "icon-192.png", sizes: "192x192", type: "image/png" },
                 { src: "icon-512.png", sizes: "512x512", type: "image/png" },
                 {
-                  src: "icon-512.png",
+                  // maskable 은 OS 가 제 모양대로 잘라낸다 — 둥근 판을 주면 모서리가 두 번 깎인다.
+                  // 그래서 이것만 꽉 채운 판을 따로 쓴다.
+                  src: "icon-512-maskable.png",
                   sizes: "512x512",
                   type: "image/png",
                   purpose: "maskable",
