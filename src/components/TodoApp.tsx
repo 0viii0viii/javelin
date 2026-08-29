@@ -6,6 +6,7 @@ import { useUpdater } from '../hooks/useUpdater';
 import { useWorkspace } from '../hooks/useWorkspace';
 import { useTrayMenu } from '../hooks/useTrayMenu';
 import { useReminders } from '../hooks/useReminders';
+import { usePersonalInfo } from '../hooks/usePersonalInfo';
 import { useWindowFocus } from '../hooks/useWindowFocus';
 import { openQuickWindow, useHotkey } from '../hooks/useHotkey';
 import { isTauri } from '../lib/platform';
@@ -46,6 +47,9 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   // 전역 단축키는 여기 한 번만 등록한다 (인스턴스가 둘이면 서로 등록을 해제한다)
   const { hotkey, setHotkey, status: hotkeyStatus, error: hotkeyError } = useHotkey();
   const { context, setContext, view, setView } = useWorkspace();
+  // 개인정보의 열쇠는 여기서 들고 있는다 — PersonalInfoView 는 탭을 벗어나면 언마운트되므로
+  // 거기에 두면 '앱 켠 뒤 한 번'이 아니라 '탭 열 때마다'가 된다
+  const personal = usePersonalInfo(user.id);
   const [focusId, setFocusId] = useState<string | null>(null);
   const dayRefs = useRef(new Map<string, HTMLElement>());
   const sentinelRef = useRef<HTMLDivElement>(null);
@@ -250,7 +254,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       {view === 'calendar' ? (
         <CalendarView userId={user.id} />
       ) : view === 'personal' ? (
-        <PersonalInfoView userId={user.id} />
+        <PersonalInfoView {...personal} />
       ) : (
       <div className="flex flex-col">
         <div ref={sentinelRef} className="h-px" />

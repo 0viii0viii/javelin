@@ -107,13 +107,13 @@ create policy "personal_info_keys update own" on public.personal_info_keys for u
 
 -- 카드 (제목 + 줄 여러 개) ----------------------------------------------------
 -- title 과 각 줄의 label 은 평문이다 — 그래야 검색이 된다.
--- 값은 secret 인 것만 암호화해 넣는다. 서버는 그 내용을 모른다.
+-- 각 줄의 value 는 예외 없이 암호문이다. 서버는 그 내용을 모른다.
 -- 줄을 별도 테이블로 빼지 않은 이유: 카드 하나를 고치는 건 한 행의 단일 쓰기여야 한다.
 create table if not exists public.personal_info (
   id         uuid primary key default gen_random_uuid(),
   user_id    uuid not null references auth.users(id) on delete cascade default auth.uid(),
   title      text not null default '',
-  lines      jsonb not null default '[]'::jsonb, -- [{id, label, value, secret}]
+  lines      jsonb not null default '[]'::jsonb, -- [{id, label, value, masked}]
   pinned     boolean not null default false,
   used_at    timestamptz,                        -- 마지막으로 값을 꺼낸 시각 (정렬에 쓴다)
   created_at timestamptz not null default now(),

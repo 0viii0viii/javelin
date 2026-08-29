@@ -48,6 +48,12 @@ async function deriveKek(password: string, salt: Uint8Array): Promise<CryptoKey>
   );
 }
 
+/**
+ * 형식 표시. 나중에 알고리즘을 바꾸더라도 옛 값을 계속 읽을 수 있게 앞에 붙인다.
+ * 표시가 없으면 우리가 잠근 적 없는 글이라는 뜻이다 (암호화 전에 저장된 평문).
+ */
+const VERSION = '1';
+
 /** iv 를 암호문 앞에 붙여 한 덩어리로 만든다 — 값 하나가 문자열 하나로 저장되게. */
 async function seal(key: CryptoKey, plain: Uint8Array): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
@@ -57,13 +63,15 @@ async function seal(key: CryptoKey, plain: Uint8Array): Promise<string> {
   const packed = new Uint8Array(iv.length + ct.length);
   packed.set(iv);
   packed.set(ct, iv.length);
-  return toBase64(packed);
+  return `${VERSION}.${toBase64(packed)}`;
 }
 
 /** 열쇠가 틀리면 GCM 인증이 실패해 예외가 난다 — 그게 "비밀번호가 틀렸다"는 신호다. */
 async function open(key: CryptoKey, packed: string): Promise<Uint8Array | null> {
   try {
-    const bytes = fromBase64(packed);
+    // 표시를 붙이기 전에 저장된 것들이 있다(형식 표시 없는 base64). 그대로 읽어준다.
+    const body = packed.startsWith(`${VERSION}.`) ? packed.slice(VERSION.length + 1) : packed;
+    const bytes = fromBase64(body);
     const iv = bytes.slice(0, IV_BYTES);
     const ct = bytes.slice(IV_BYTES);
     const plain = await crypto.subtle.decrypt(

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { usePersonalInfo } from '../hooks/usePersonalInfo';
+import type { usePersonalInfo } from '../hooks/usePersonalInfo';
 import type { InfoLine, PersonalInfo } from '../lib/types';
 
 const MASK = '••••••••';
@@ -12,30 +12,33 @@ interface Draft {
 }
 
 function newLine(): InfoLine {
-  return { id: crypto.randomUUID(), label: '', value: '', secret: false };
+  return { id: crypto.randomUUID(), label: '', value: '', masked: false };
 }
 
-/** 라벨만 보고도 가려야 할 값인지 — 새 줄의 기본값을 정하는 데만 쓴다. 언제든 손으로 바꾼다. */
+/** 라벨만 보고도 가려둘 값인지 — 새 줄의 기본값을 정하는 데만 쓴다. 언제든 손으로 바꾼다. */
 function looksSecret(label: string): boolean {
   return /pw|비번|비밀번호|password|pin|암호|otp|보안/i.test(label);
 }
 
-export function PersonalInfoView({ userId }: { userId: string }) {
-  const {
-    items,
-    lockState,
-    error,
-    setup,
-    unlock,
-    lock,
-    add,
-    update,
-    remove,
-    touch,
-    reveal,
-    sealLines,
-  } = usePersonalInfo(userId);
-
+/**
+ * 열쇠(DEK)는 이 컴포넌트가 아니라 TodoApp 이 들고 있다.
+ * 탭을 벗어나면 이 컴포넌트는 언마운트되는데, 여기서 열쇠를 쥐고 있으면 그때 같이 사라져
+ * '앱 켠 뒤 한 번'이 아니라 '탭 열 때마다'가 돼버린다.
+ */
+export function PersonalInfoView({
+  items,
+  lockState,
+  error,
+  setup,
+  unlock,
+  lock,
+  add,
+  update,
+  remove,
+  touch,
+  reveal,
+  sealLines,
+}: ReturnType<typeof usePersonalInfo>) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -63,8 +66,14 @@ export function PersonalInfoView({ userId }: { userId: string }) {
     }
     let alive = true;
     void (async () => {
+      // 필드를 하나씩 적어 옛 키(secret)를 떨궈낸다 — 그대로 펼치면 죽은 키가 계속 따라다닌다
       const lines = await Promise.all(
-        selected.lines.map(async (l) => ({ ...l, value: (await reveal(l)) ?? '' })),
+        selected.lines.map(async (l) => ({
+          id: l.id,
+          label: l.label,
+          value: (await reveal(l)) ?? '',
+          masked: l.masked ?? false,
+        })),
       );
       if (alive) {
         setDraft({ id: selected.id, title: selected.title, lines });
@@ -309,7 +318,7 @@ function CardEditor({
 
       <div className="flex flex-col">
         {draft.lines.map((line) => {
-          const hidden = line.secret && !shown.has(line.id);
+          const hidden = line.masked && !shown.has(line.id);
           return (
             <div key={line.id} className="flex items-center gap-2 border-t border-border py-1.5">
               <input
@@ -319,7 +328,7 @@ function CardEditor({
                   const label = e.target.value;
                   // 라벨을 처음 적을 때만 비밀 여부를 추측한다 — 이미 값을 적었으면 건드리지 않는다
                   const guess = !line.value && looksSecret(label);
-                  setLine(line.id, guess ? { label, secret: true } : { label });
+                  setLine(line.id, guess ? { label, masked: true } : { label });
                 }}
                 placeholder="라벨"
                 aria-label="라벨"
@@ -333,7 +342,7 @@ function CardEditor({
                 onBlur={() => setShownFor(line.id, false)}
                 onChange={(e) => setLine(line.id, { value: e.target.value })}
                 placeholder="값"
-                aria-label={line.secret ? '값 (가려짐, 누르면 보입니다)' : '값'}
+                aria-label={line.masked ? '값 (가려짐, 누르면 보입니다)' : '값'}
                 title={hidden ? '눌러서 보기' : undefined}
                 className={`min-w-0 flex-1 bg-transparent font-mono text-sm text-foreground outline-none placeholder:text-faint ${
                   hidden ? 'cursor-pointer' : ''
@@ -341,18 +350,17 @@ function CardEditor({
               />
               {copied === line.id && <span className="shrink-0 text-2xs text-muted-foreground">복사됨</span>}
               {/*
-                버튼 하나로 '가릴지 말지'만 정한다. 가린다는 것이 곧 암호화해서 저장한다는 뜻이라,
-                사용자에게 두 개념을 나눠 보여줄 이유가 없다.
+                이 버튼은 **화면에서 가릴지**만 정한다. 저장은 어느 쪽이든 암호화된다.
                 아이콘은 지시가 아니라 현재 상태다 — 뜬 눈이면 지금 보이는 값, 감은 눈이면 가려진 값.
               */}
               <button
                 type="button"
-                onClick={() => setLine(line.id, { secret: !line.secret })}
-                aria-label={line.secret ? '가림 해제' : '가리기'}
-                aria-pressed={line.secret}
-                className={`shrink-0 p-1 ${line.secret ? 'text-foreground' : 'text-control hover:text-foreground'}`}
+                onClick={() => setLine(line.id, { masked: !line.masked })}
+                aria-label={line.masked ? '가림 해제' : '가리기'}
+                aria-pressed={line.masked}
+                className={`shrink-0 p-1 ${line.masked ? 'text-foreground' : 'text-control hover:text-foreground'}`}
               >
-                {line.secret ? (
+                {line.masked ? (
                   <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round">
                     <path d="M3 3l18 18" />
                     <path d="M10.6 6.1A9.7 9.7 0 0 1 12 6c7 0 10.5 6 10.5 6a17 17 0 0 1-3.5 4.1M6.6 7.9A17 17 0 0 0 1.5 12S5 18 12 18a10 10 0 0 0 4-.8" />
@@ -484,8 +492,8 @@ function LockForm({
         // 이 경고를 작게 숨기지 않는 것은 의도다. 복구 경로가 없다는 사실은
         // 비밀번호를 정하는 이 순간에 읽혀야 한다.
         <p className="text-xs leading-relaxed text-holiday">
-          잊으면 되돌릴 수 없습니다. 서버도 이 비밀번호를 모르기 때문에, 잊으면 저장한 값을
-          아무도 읽을 수 없습니다.
+          여기 적는 값은 전부 이 비밀번호로 잠깁니다. 서버도 내용을 모릅니다 —
+          그래서 <b className="font-medium">잊으면 되돌릴 방법이 없습니다.</b>
         </p>
       ) : (
         <p className="text-xs leading-relaxed text-faint">

@@ -165,24 +165,24 @@ export function usePersonalInfo(userId: string) {
     await supabase.from('personal_info').update({ used_at: at }).eq('id', id);
   }, []);
 
-  /** 화면에서 값을 읽을 때 쓴다. 잠겨 있거나 값이 깨졌으면 null. */
+  /**
+   * 화면에서 값을 읽을 때 쓴다.
+   * 못 풀면 암호화를 넣기 전에 저장된 평문이라는 뜻이라 그대로 돌려준다 — 다음 저장에 잠긴다.
+   */
   const reveal = useCallback(
     async (line: InfoLine): Promise<string | null> => {
-      if (!line.secret) return line.value;
       if (!dek) return null;
-      return decryptValue(dek, line.value);
+      return (await decryptValue(dek, line.value)) ?? line.value;
     },
     [dek],
   );
 
-  /** 저장 직전에 부른다. 비밀로 표시된 줄만 잠근다 — 나머지는 검색에 걸려야 한다. */
+  /** 저장 직전에 부른다. 값은 **예외 없이** 잠근다 — 검색은 제목과 라벨만 보므로 평문일 이유가 없다. */
   const sealLines = useCallback(
     async (lines: InfoLine[]): Promise<InfoLine[] | null> => {
       if (!dek) return null;
       return Promise.all(
-        lines.map(async (l) =>
-          l.secret ? { ...l, value: await encryptValue(dek, l.value) } : l,
-        ),
+        lines.map(async (l) => ({ ...l, value: await encryptValue(dek, l.value) })),
       );
     },
     [dek],
