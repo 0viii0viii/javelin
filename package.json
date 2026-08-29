@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:web": "VITE_WEB=1 tsc && VITE_WEB=1 vite build",
+    "guard": "node scripts/guard.mjs",
+    "check": "node scripts/guard.mjs && npm run build && npm run build:web",
     "preview": "vite preview",
-    "tauri": "tauri",
-    "build:web": "VITE_WEB=1 tsc && VITE_WEB=1 vite build"
+    "tauri": "tauri"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

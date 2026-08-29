@@ -10,6 +10,15 @@
 - **테마 5종** — 페이퍼&잉크 · 리갈패드 · 블루프린트 · 미드나잇 · 사쿠라
 - **트레이 상주** — 창을 닫아도 종료되지 않고 트레이/메뉴바에 남음
 
+## 문서
+
+- [`docs/architecture.md`](docs/architecture.md) — 구조 파악은 여기부터
+- [`docs/data-model.md`](docs/data-model.md) — 테이블 · RLS · localStorage 키
+- [`docs/product-spec.md`](docs/product-spec.md) — 만드는 것 / 안 만드는 것
+- [`docs/release.md`](docs/release.md) — 배포 파이프라인
+- [`docs/ui-invariants.md`](docs/ui-invariants.md) — 재설계해도 깨면 안 되는 동작
+- [`CLAUDE.md`](CLAUDE.md) — 코드를 고칠 때 지켜야 할 규칙
+
 ## 다운로드
 
 [**Releases**](https://github.com/0viii0viii/todo/releases) 에서 내려받으세요.
