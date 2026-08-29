@@ -81,8 +81,7 @@ create index if not exists events_user_date_idx on public.events (user_id, categ
 -- 옛 notes 를 백지에서 다시 설계한 것. 적어두는 곳이 아니라 꺼내 쓰는 곳이라
 -- 검색과 복사가 전부다. 범위와 근거는 docs/product-spec.md.
 --
--- ⚠️ 아래 drop 은 되돌릴 수 없다. 옛 메모 데이터를 버리기로 한 결정에 따른 것이고,
---    이 파일을 처음 실행하는 순간 사라진다. 이미 지웠다면 두 번째부터는 아무 일도 없다.
+-- 옛 메모 테이블은 2026-08-29 에 드롭했다. 이 줄은 다른 환경에 남아 있을 경우를 위해 둔다.
 drop table if exists public.notes;
 
 -- 열쇠 (사용자당 한 행) -------------------------------------------------------
