@@ -144,6 +144,11 @@ export function PersonalInfoView({ userId }: { userId: string }) {
         >
           새 카드
         </button>
+        {/*
+          자동 잠금을 넣지 않기로 했으므로(앱 켠 뒤 한 번) 이게 앱을 끄지 않고 다시 잠그는
+          유일한 방법이다. 화면을 공유하거나 자리를 뜰 때 쓴다.
+          아이콘으로 뒀더니 '잠근다'인지 '푼다'인지 읽히지 않았다 — 글자로 적는다.
+        */}
         <button
           type="button"
           onClick={() => {
@@ -151,13 +156,9 @@ export function PersonalInfoView({ userId }: { userId: string }) {
             setSelectedId(null);
             lock();
           }}
-          aria-label="다시 잠그기"
-          className="shrink-0 p-1 text-faint hover:text-foreground"
+          className="shrink-0 border border-input px-2 py-0.5 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground"
         >
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.6">
-            <rect x="4" y="10" width="16" height="11" />
-            <path d="M8 10V7a4 4 0 0 1 8 0v3" />
-          </svg>
+          잠그기
         </button>
       </div>
 
