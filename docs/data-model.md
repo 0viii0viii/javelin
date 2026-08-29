@@ -15,8 +15,8 @@ auth.users (Supabase 제공)
     │ user_id (on delete cascade, default auth.uid())
     ├──────────────► todos      할 일  — 완료·이월·반복·알림·마감이 있는 것
     ├──────────────► events     일정   — 날짜에 붙는 것 (생일·여행·마감)
-    ├──────────────► personal_info       개인정보 — 꺼내 쓰는 값 (설계 확정, 미구현)
-    └──────────────► personal_info_keys  열쇠     — 사용자당 1행 (설계 확정, 미구현)
+    ├──────────────► personal_info       개인정보 — 꺼내 쓰는 값
+    └──────────────► personal_info_keys  열쇠     — 사용자당 1행
 ```
 
 테이블끼리 **서로 참조하지 않는다.** 조인이 없고, 각 훅이 자기 테이블만 본다.
@@ -62,9 +62,8 @@ auth.users (Supabase 제공)
 `category` 컬럼이 **없다** — 일정은 업무/일상을 나누지 않는다([architecture.md](architecture.md) 참고).
 반복 회차를 DB 에 행으로 만들지 않고 **클라이언트가 계산해서 펼친다**(`src/lib/event.ts`).
 
-### `personal_info` · `personal_info_keys` — 아직 없다
+### `personal_info` · `personal_info_keys`
 
-**설계만 확정됐고 `schema.sql` 에 없다.** 구현 시작할 때 넣는다.
 용도·화면 구조·범위는 [`product-spec.md`](product-spec.md) 를 먼저 볼 것.
 
 화면에서는 `개인정보` 탭이고, 코드에서는 `personal_info` 다.
@@ -103,7 +102,7 @@ auth.users (Supabase 제공)
 | 컬럼 | 타입 | 메모 |
 |---|---|---|
 | `user_id` | uuid PK | |
-| `salt` | bytea | 사용자당 랜덤 16바이트 |
+| `salt` | text | base64. 사용자당 랜덤 16바이트 |
 | `wrapped_dek` | text | 데이터 키를 잠금 비번으로 감싼 것 |
 | `created_at` | timestamptz | |
 

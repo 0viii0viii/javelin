@@ -1,0 +1,205 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import { createLock, openLock, encryptValue, decryptValue, type Lock } from '../lib/crypto';
+import type { PersonalInfo, InfoLine } from '../lib/types';
+
+/**
+ * - `loading` 열쇠를 아직 못 읽었다
+ * - `empty`   잠금을 만든 적이 없다 (이 기능을 처음 쓴다)
+ * - `locked`  열쇠는 있는데 아직 안 풀었다
+ * - `open`    풀렸다. DEK 가 메모리에 있다
+ */
+export type LockState = 'loading' | 'empty' | 'locked' | 'open';
+
+/**
+ * 개인정보 카드.
+ *
+ * 카드는 많아야 수십 장이라 전부 받아두고 검색·정렬은 클라이언트에서 한다.
+ * 애초에 서버는 값을 읽지 못하므로 서버 쪽 검색이라는 선택지가 없다.
+ *
+ * DEK 는 **state 에만 둔다.** localStorage 에 넣으면 "앱 켠 뒤 한 번"이라는 잠금 정책이
+ * 무너진다 — 디스크에 남는 순간 앱을 껐다 켜도 풀린 상태가 된다.
+ */
+export function usePersonalInfo(userId: string) {
+  const [items, setItems] = useState<PersonalInfo[]>([]);
+  const [lockState, setLockState] = useState<LockState>('loading');
+  const [dek, setDek] = useState<CryptoKey | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // 계정이 바뀌면 풀린 열쇠를 반드시 버린다 — 남겨두면 다음 사람의 값을 엉뚱한 키로 읽는다
+  useEffect(() => {
+    setDek(null);
+    setItems([]);
+    if (!userId) {
+      setLockState('loading');
+      return;
+    }
+    setLockState('loading');
+    void (async () => {
+      const { data, error } = await supabase
+        .from('personal_info_keys')
+        .select('salt, wrapped_dek')
+        .maybeSingle();
+      if (error) {
+        setError(error.message);
+        return;
+      }
+      setLockState(data ? 'locked' : 'empty');
+    })();
+  }, [userId]);
+
+  /** 카드는 잠금을 푼 뒤에만 읽는다 — 잠긴 상태에서 목록만 보여줄 이유가 없다. */
+  const load = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('personal_info')
+      .select('*')
+      .order('pinned', { ascending: false })
+      .order('used_at', { ascending: false, nullsFirst: false });
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    setError(null);
+    setItems(data as PersonalInfo[]);
+  }, []);
+
+  /** 처음 잠금을 건다. 이 비밀번호를 잃으면 복구 경로가 없다. */
+  const setup = useCallback(
+    async (password: string): Promise<boolean> => {
+      const { lock, dek: fresh } = await createLock(password);
+      const { error } = await supabase.from('personal_info_keys').insert(lock);
+      if (error) {
+        setError(error.message);
+        return false;
+      }
+      setDek(fresh);
+      setLockState('open');
+      await load();
+      return true;
+    },
+    [load],
+  );
+
+  /** 비밀번호가 틀리면 false. 시도 횟수를 세지 않는다 — 서버가 아니라 이 기기에서 푸는 것이라 의미가 없다. */
+  const unlock = useCallback(
+    async (password: string): Promise<boolean> => {
+      const { data, error } = await supabase
+        .from('personal_info_keys')
+        .select('salt, wrapped_dek')
+        .maybeSingle();
+      if (error || !data) {
+        setError(error?.message ?? '열쇠를 찾지 못했습니다');
+        return false;
+      }
+      const key = await openLock(password, data as Lock);
+      if (!key) return false;
+      setDek(key);
+      setLockState('open');
+      await load();
+      return true;
+    },
+    [load],
+  );
+
+  const lock = useCallback(() => {
+    setDek(null);
+    setItems([]);
+    setLockState('locked');
+  }, []);
+
+  const add = useCallback(async (title: string): Promise<PersonalInfo | undefined> => {
+    const { data, error } = await supabase
+      .from('personal_info')
+      .insert({ title, lines: [] })
+      .select()
+      .single();
+    if (error) {
+      setError(error.message);
+      return;
+    }
+    const card = data as PersonalInfo;
+    setItems((prev) => [card, ...prev]);
+    return card;
+  }, []);
+
+  /**
+   * 낙관적 갱신만 하고 재조회하지 않는다 — 제목·라벨·값은 사용자가 입력 중에 바뀌는 필드라
+   * 재조회하면 커서가 튄다 (CLAUDE.md).
+   */
+  const update = useCallback(
+    async (id: string, patch: Partial<Pick<PersonalInfo, 'title' | 'lines' | 'pinned'>>) => {
+      let rollback: PersonalInfo[] = [];
+      setItems((prev) => {
+        rollback = prev;
+        return prev.map((c) => (c.id === id ? { ...c, ...patch } : c));
+      });
+      const { error } = await supabase
+        .from('personal_info')
+        .update({ ...patch, updated_at: new Date().toISOString() })
+        .eq('id', id);
+      if (error) {
+        setError(error.message);
+        setItems(rollback);
+      }
+    },
+    [],
+  );
+
+  const remove = useCallback(async (id: string) => {
+    let rollback: PersonalInfo[] = [];
+    setItems((prev) => {
+      rollback = prev;
+      return prev.filter((c) => c.id !== id);
+    });
+    const { error } = await supabase.from('personal_info').delete().eq('id', id);
+    if (error) {
+      setError(error.message);
+      setItems(rollback);
+    }
+  }, []);
+
+  /** 값을 꺼낸 시각. 자주 쓰는 카드를 위로 올리는 데만 쓰므로 실패해도 조용히 넘긴다. */
+  const touch = useCallback(async (id: string) => {
+    const at = new Date().toISOString();
+    setItems((prev) => prev.map((c) => (c.id === id ? { ...c, used_at: at } : c)));
+    await supabase.from('personal_info').update({ used_at: at }).eq('id', id);
+  }, []);
+
+  /** 화면에서 값을 읽을 때 쓴다. 잠겨 있거나 값이 깨졌으면 null. */
+  const reveal = useCallback(
+    async (line: InfoLine): Promise<string | null> => {
+      if (!line.secret) return line.value;
+      if (!dek) return null;
+      return decryptValue(dek, line.value);
+    },
+    [dek],
+  );
+
+  /** 저장 직전에 부른다. 비밀로 표시된 줄만 잠근다 — 나머지는 검색에 걸려야 한다. */
+  const sealLines = useCallback(
+    async (lines: InfoLine[]): Promise<InfoLine[] | null> => {
+      if (!dek) return null;
+      return Promise.all(
+        lines.map(async (l) =>
+          l.secret ? { ...l, value: await encryptValue(dek, l.value) } : l,
+        ),
+      );
+    },
+    [dek],
+  );
+
+  return {
+    items,
+    lockState,
+    error,
+    setup,
+    unlock,
+    lock,
+    add,
+    update,
+    remove,
+    touch,
+    reveal,
+    sealLines,
+  };
+}

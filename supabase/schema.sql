@@ -42,9 +42,6 @@ create policy "delete own" on public.todos
 -- 조회 성능 --------------------------------------------------------------
 create index if not exists todos_user_idx on public.todos (user_id, done, target_date);
 
--- 메모(notes) 는 재설계를 위해 이 파일에서 뺐다.
--- ⚠️ 운영 DB 의 public.notes 테이블과 데이터는 그대로 남아 있다 (드롭하지 않았다).
--- 새 설계가 정해지면 그때 마이그레이션하거나 드롭할 것.
 
 -- 일정 (캘린더 — 기념일·약속) --------------------------------------------------
 -- 할 일과 따로 두는 이유: 일정엔 완료·이월 개념이 없고, 기념일은 매년 돌아오며
@@ -77,3 +74,64 @@ create policy "events update own" on public.events for update using (auth.uid() 
 create policy "events delete own" on public.events for delete using (auth.uid() = user_id);
 
 create index if not exists events_user_date_idx on public.events (user_id, date);
+
+-- 개인정보 (계정·주소·계좌 — 꺼내 쓰는 값) ------------------------------------
+-- 옛 notes 를 백지에서 다시 설계한 것. 적어두는 곳이 아니라 꺼내 쓰는 곳이라
+-- 검색과 복사가 전부다. 범위와 근거는 docs/product-spec.md.
+--
+-- ⚠️ 아래 drop 은 되돌릴 수 없다. 옛 메모 데이터를 버리기로 한 결정에 따른 것이고,
+--    이 파일을 처음 실행하는 순간 사라진다. 이미 지웠다면 두 번째부터는 아무 일도 없다.
+drop table if exists public.notes;
+
+-- 열쇠 (사용자당 한 행) -------------------------------------------------------
+-- 값을 잠금 비밀번호로 직접 암호화하지 않는 이유: 비밀번호를 바꿀 때마다 모든 값을
+-- 다시 암호화해야 한다. 랜덤 데이터키(DEK)를 따로 두고 그것만 감싸면 이 한 행만 바뀐다.
+-- salt·wrapped_dek 는 공개돼도 안전하다 — 잠금 비밀번호 없이는 쓸모가 없다.
+create table if not exists public.personal_info_keys (
+  user_id     uuid primary key references auth.users(id) on delete cascade default auth.uid(),
+  salt        text not null,                    -- base64. PBKDF2 salt (16바이트)
+  wrapped_dek text not null,                    -- base64(iv ‖ 암호문+태그). KEK 로 감싼 DEK
+  created_at  timestamptz not null default now()
+);
+
+alter table public.personal_info_keys enable row level security;
+
+drop policy if exists "personal_info_keys select own" on public.personal_info_keys;
+drop policy if exists "personal_info_keys insert own" on public.personal_info_keys;
+drop policy if exists "personal_info_keys update own" on public.personal_info_keys;
+
+create policy "personal_info_keys select own" on public.personal_info_keys for select using (auth.uid() = user_id);
+create policy "personal_info_keys insert own" on public.personal_info_keys for insert with check (auth.uid() = user_id);
+create policy "personal_info_keys update own" on public.personal_info_keys for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+-- delete 정책이 없는 것은 의도다. 열쇠를 지우면 남은 값을 영영 못 읽는다.
+
+-- 카드 (제목 + 줄 여러 개) ----------------------------------------------------
+-- title 과 각 줄의 label 은 평문이다 — 그래야 검색이 된다.
+-- 값은 secret 인 것만 암호화해 넣는다. 서버는 그 내용을 모른다.
+-- 줄을 별도 테이블로 빼지 않은 이유: 카드 하나를 고치는 건 한 행의 단일 쓰기여야 한다.
+create table if not exists public.personal_info (
+  id         uuid primary key default gen_random_uuid(),
+  user_id    uuid not null references auth.users(id) on delete cascade default auth.uid(),
+  title      text not null default '',
+  lines      jsonb not null default '[]'::jsonb, -- [{id, label, value, secret}]
+  pinned     boolean not null default false,
+  used_at    timestamptz,                        -- 마지막으로 값을 꺼낸 시각 (정렬에 쓴다)
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+-- category 컬럼이 없는 것은 의도다. 계정 하나를 업무·일상 중 어디에 넣을지
+-- 고민하게 만드는 비용이 얻는 것보다 크다 (일정과 같은 판단).
+
+alter table public.personal_info enable row level security;
+
+drop policy if exists "personal_info select own" on public.personal_info;
+drop policy if exists "personal_info insert own" on public.personal_info;
+drop policy if exists "personal_info update own" on public.personal_info;
+drop policy if exists "personal_info delete own" on public.personal_info;
+
+create policy "personal_info select own" on public.personal_info for select using (auth.uid() = user_id);
+create policy "personal_info insert own" on public.personal_info for insert with check (auth.uid() = user_id);
+create policy "personal_info update own" on public.personal_info for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "personal_info delete own" on public.personal_info for delete using (auth.uid() = user_id);
+
+create index if not exists personal_info_user_idx on public.personal_info (user_id, pinned desc, used_at desc nulls last);

@@ -45,3 +45,29 @@ export interface CalEvent {
   created_at: string;
   updated_at: string;
 }
+
+/**
+ * 카드 안의 줄 하나 — 라벨과 값 한 쌍 (`ID: heon@work`).
+ *
+ * `label` 은 평문이다. 검색이 제목과 라벨로만 되기 때문이고, 그래서 여기 뜻이 드러나는 말을
+ * 적어야 나중에 찾을 수 있다. `secret` 이면 `value` 는 평문이 아니라
+ * base64(iv ‖ 암호문+태그) 다 — `src/lib/crypto.ts` 를 거쳐야 읽힌다.
+ */
+export interface InfoLine {
+  id: string;
+  label: string;
+  value: string;
+  secret: boolean;
+}
+
+/** DB `personal_info` 행 한 개 — 카드 하나(제목 + 줄 여러 개). */
+export interface PersonalInfo {
+  id: string;
+  user_id: string;
+  title: string;
+  lines: InfoLine[];
+  pinned: boolean;
+  used_at: string | null;
+  created_at: string;
+  updated_at: string;
+}

@@ -13,6 +13,7 @@ import { CONTEXTS, CONTEXT_LABEL, VIEWS, VIEW_LABEL } from '../lib/category';
 import { nextReminderAt } from '../lib/date';
 import { DaySection } from './DaySection';
 import { CalendarView } from './CalendarView';
+import { PersonalInfoView } from './PersonalInfoView';
 import { SettingsMenu } from './SettingsMenu';
 import { LoadingScreen } from './LoadingScreen';
 
@@ -248,6 +249,8 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
 
       {view === 'calendar' ? (
         <CalendarView userId={user.id} />
+      ) : view === 'personal' ? (
+        <PersonalInfoView userId={user.id} />
       ) : (
       <div className="flex flex-col">
         <div ref={sentinelRef} className="h-px" />
