@@ -25,11 +25,12 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 
 ## 절차
 
-1. 버전을 **4곳** 맞춘다
+1. 버전을 **5곳** 맞춘다
    - `package.json`
+   - `package-lock.json` (최상위 두 자리 — `npm install` 이 아니라 손으로 고쳐도 된다)
    - `src-tauri/tauri.conf.json`
    - `src-tauri/Cargo.toml`
-   - `src-tauri/Cargo.lock` (`javelin` 항목)
+   - `src-tauri/Cargo.lock` (`javelin` 항목 — `cargo update -p javelin` 이 갱신한다)
 2. 커밋 → `git push origin main`
 3. `git tag vX.Y.Z && git push origin vX.Y.Z`
 4. 빌드 성공 확인 후 `gh release edit vX.Y.Z --draft=false --latest`
@@ -50,6 +51,10 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 
 릴리즈 노트는 자동 생성이다. 지난 태그 이후 커밋 메시지를 모으고,
 `…로 낸다` 로 끝나는 버전 범프 커밋은 걸러낸다.
+
+**릴리즈 제목과 안내 문구는 `release.yml` 에 문자열로 박혀 있다** (`name:` 과 `body:`).
+앱 이름을 바꾸면 여기도 같이 고쳐야 한다 — v0.13.0 이 `할 일 v0.13.0` 이라는 제목으로
+나가고 나서야 발견했다.
 
 ## CI Secrets
 

@@ -62,12 +62,12 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          name: '할 일 ${{ github.ref_name }}'
+          name: 'Javelin ${{ github.ref_name }}'
           draft: true
           prerelease: false
           body: |
             ${{ steps.notes.outputs.body }}
-            데스크톱 투두 앱.
+            데스크톱과 웹에서 쓰는 할 일 앱. 웹은 https://0viii0viii.github.io/javelin/ 에서 바로 쓸 수 있어요.
             - **macOS**: `.dmg` 를 내려받아 설치
             - **Windows**: `.exe`(NSIS) 또는 `.msi` 를 내려받아 설치
 
