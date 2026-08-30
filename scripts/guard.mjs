@@ -113,6 +113,18 @@ for (const f of files) {
   }
 }
 
+// ── 7. 팝오버를 손으로 짜지 않는다 ───────────────────────────────────
+// 바깥 클릭 리스너는 '떠 있는 패널을 직접 만들고 있다'는 확실한 신호다.
+// 그렇게 짜면 위치 계산·화면 밖 회피·포털·포커스 트랩을 매번 빠뜨린다 (docs/ui-invariants.md 8번).
+// components/ui/ 는 Radix 를 감싼 곳이라 예외.
+const HANDROLLED_POPOVER = /addEventListener\(\s*['"`]mousedown['"`]/;
+for (const f of files) {
+  if (!f.rel.startsWith('src/components/') || f.rel.startsWith('src/components/ui/')) continue;
+  for (const line of hits(f.text, HANDROLLED_POPOVER)) {
+    fail('오버레이', f.rel, line, '팝오버를 직접 만들지 말 것 — src/components/ui/popover.tsx (Radix) 를 쓴다');
+  }
+}
+
 // ── 결과 ──────────────────────────────────────────────────────────────
 if (failures.length === 0) {
   console.log(`규칙 가드 통과 — ${files.length}개 파일, 위반 없음`);

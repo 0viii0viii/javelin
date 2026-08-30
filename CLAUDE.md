@@ -82,11 +82,15 @@ insert 시 `user_id` 도 보내지 않는다 (`default auth.uid()`).
 
 - 사용자가 입력 중에 바뀔 수 있는 필드는 **낙관적 로컬 갱신만** 하고 재조회하지 않는다.
 - 새 변경 작업을 추가할 때 "이 필드는 입력 중에 바뀌나"를 먼저 묻는다.
+- **정렬 순서가 서버 쿼리에만 있으면 낙관적 갱신은 자리를 못 바꾼다.** 순서를 바꾸는 필드는
+  클라이언트에도 같은 비교 규칙을 둔다 — 고정(pin)이 목록 맨 위로 안 올라가던 게 정확히 이거였다.
+  근거: `src/hooks/usePersonalInfo.ts` 의 `byPinnedThenUsed`.
 
 ## 데스크톱 API 는 `isTauri` 뒤에
 
 웹에서 `@tauri-apps/*` 호출은 예외를 던지거나 조용히 실패한다.
-분기의 유일한 출처는 `src/lib/platform.ts` 의 `isTauri` 하나다. 다른 감지 방법을 새로 만들지 않는다.
+분기의 유일한 출처는 `src/lib/platform.ts` 다 — 지금 `isTauri` 와 `isMacDesktop`(신호등 자리) 둘뿐이고,
+필요하면 여기에 더한다. **다른 파일에서 새 감지 방법을 만들지 않는다.**
 (`quick.tsx` · `alarm.tsx` 는 데스크톱 전용 번들이라 예외.)
 
 ## 새 창을 만들면 capabilities 에 등록한다
@@ -115,6 +119,22 @@ Tailwind 기본 스케일을 **지워뒀다** — `rounded-lg`·`shadow-sm`·`bg
 - `rounded-[4px]` 같은 임의값으로 우회하지 않는다 (`npm run guard` 가 막는다).
 - 모서리는 항상 각지다(`--radius: 0`). 그림자 대신 헤어라인(`border-border`).
 - 다크는 `:root[data-theme='dark']` 에서 **토큰만** 다시 잡는다. 컴포넌트는 안 고친다.
+- shadcn 컴포넌트를 새로 받으면 딸려오는 `rounded-md`·`shadow-md`·`animate-*` 를 지운다.
+  클래스가 생성되지 않아 조용히 무시될 뿐이지만, 남겨두면 "왜 안 먹지"를 다음 사람이 다시 확인한다.
+
+## 오버레이는 `components/ui/` 의 shadcn 컴포넌트로
+
+팝오버·다이얼로그를 직접 짜지 않는다. `src/components/ui/popover.tsx` (Radix) 를 쓴다.
+손으로 짜면 위치 계산·화면 밖 충돌 회피·포털·포커스 복귀를 매번 빠뜨린다 —
+바깥 클릭과 Escape 만 듣는 건 절반이다. `npm run guard` 가 `components/` 안의
+바깥 클릭 리스너를 막는다. 근거와 실제로 치른 대가:
+[`docs/ui-invariants.md`](docs/ui-invariants.md) 8번.
+
+`components/ui/` 는 `shadcn add` 가 뱉는 형태를 그대로 둔다 — 그래서 **거기서만 `@/` 별칭**을 쓴다.
+상대 경로로 고쳐두면 컴포넌트를 하나 받을 때마다 손으로 되돌려야 한다.
+
+이 앱 고유의 화면(저널·캘린더·개인정보)은 shadcn 에 대응물이 없으므로 직접 짠다.
+`components/ui/` 에는 **화면에 종속되지 않는 범용 부품만** 둔다 (지금은 오버레이 둘 + 버튼).
 
 ## 스타일은 Tailwind 유틸리티로 쓴다
 
@@ -132,7 +152,13 @@ Tailwind 기본 스케일을 **지워뒀다** — `rounded-lg`·`shadow-sm`·`bg
 ## 전역 단축키는 한 번만 등록한다
 
 `useHotkey` 인스턴스가 둘이면 서로의 등록을 해제한다. `TodoApp` 에서만 부르고,
-필요한 곳에는 값을 prop 으로 내려준다.
+필요한 곳에는 값을 prop 으로 내려준다. `useAlarms` · `useZoom` · `useAutostart` 도 같다 —
+알람은 인스턴스가 둘이면 **두 번 울리고** 같은 localStorage 키를 서로 덮어쓴다.
+
+**`max-sm:hidden` / `sm:hidden` 은 언마운트가 아니다.** `display: none` 이 걸려도 컴포넌트는
+살아 있고 effect 도 돈다. 반응형으로 둘 중 하나만 보이게 짠 화면은 실제로는 **둘 다 마운트된 것**이다.
+`SettingsMenu` 가 LNB 와 모바일 상단바 양쪽에 놓이면서 정확히 이걸 밟았다 — 브레이크포인트로
+갈라놓은 컴포넌트 안에서는 **부수효과가 있는 훅을 부르지 않는다.**
 
 ## StrictMode 이중 실행을 전제한다
 

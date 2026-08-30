@@ -33,7 +33,9 @@ export function AuthForm() {
   }
 
   return (
-    <form className="mx-auto flex min-h-dvh max-w-xs flex-col justify-center gap-2 px-6 font-sans" onSubmit={handleSubmit}>
+    <form className="relative mx-auto flex min-h-dvh max-w-xs flex-col justify-center gap-2 px-6 font-sans" onSubmit={handleSubmit}>
+      {/* 로그인 화면에는 LNB 가 없다 — 타이틀바를 없앤 창을 끌 자리를 여기서 따로 준다 */}
+      <div data-tauri-drag-region className="fixed inset-x-0 top-0 h-[var(--titlebar)]" />
       {/* 마크는 아이콘 파일이 아니라 여기 직접 그린다 — 로그인 화면은 색이 테마를 따라야 하고,
           PNG 를 쓰면 다크에서 뒤집을 방법이 없다. 좌표는 src-tauri/icons 의 원본과 같다. */}
       <div className="mb-9 flex flex-col items-center gap-3.5">

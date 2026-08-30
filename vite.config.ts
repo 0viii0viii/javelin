@@ -11,7 +11,7 @@ const isWeb = !!process.env.VITE_WEB; // 웹(PWA) 배포용 빌드인지
 
 // GitHub Pages 프로젝트 사이트는 /<repo>/ 아래에 놓인다.
 // 데스크톱(Tauri)은 루트에서 서빙되므로 웹 빌드일 때만 base 를 바꾼다.
-const base = isWeb ? "/todo/" : "/";
+const base = isWeb ? "/javelin/" : "/";
 
 // https://vite.dev/config/
 export default defineConfig(async () => ({

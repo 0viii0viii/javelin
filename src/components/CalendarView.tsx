@@ -17,6 +17,9 @@ import {
 } from '../lib/event';
 import { parseEventLine, rangeToText } from '../lib/parseEvent';
 import type { CalEvent, EventKind } from '../lib/types';
+import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
+import { Tooltip } from './ui/tooltip';
+import { Button } from './ui/button';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const monthFmt = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long' });
@@ -222,33 +225,30 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
       )}
 
       <div className="flex items-center gap-1 py-3">
-        <button
-          type="button"
-          className="grid size-6 place-items-center text-faint hover:text-foreground"
+        <Button
+          variant="icon"
           onClick={() => shiftMonth(-1)}
           aria-label="이전 달"
         >
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
-        </button>
+        </Button>
         <span className="text-md font-semibold tabular-nums">
           {monthFmt.format(new Date(year, month0, 1))}
         </span>
-        <button
-          type="button"
-          className="grid size-6 place-items-center text-faint hover:text-foreground"
+        <Button
+          variant="icon"
           onClick={() => shiftMonth(1)}
           aria-label="다음 달"
         >
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
-        </button>
+        </Button>
         <span className="flex-1" />
-        <button
-          type="button"
-          className="border border-input px-2 py-0.5 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground"
+        <Button
+          size="sm"
           onClick={goToday}
         >
           오늘
-        </button>
+        </Button>
       </div>
 
       <div className="grid grid-cols-7">
@@ -412,15 +412,36 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
                 {draft.time && ` · ${draft.time}`}
               </span>
 
-              <button
-                type="button"
-                className="flex items-center gap-1 border border-input px-1.5 py-px text-2xs text-muted-foreground hover:border-foreground hover:text-foreground"
-                onClick={() => setKindOpen((v) => !v)}
-                title="종류 바꾸기"
-              >
-                <KindIcon kind={draft.kind} size={11} />
-                {kindOf({ kind: draft.kind }).label}
-              </button>
+              <Popover open={kindOpen} onOpenChange={setKindOpen}>
+                <Tooltip label="종류 바꾸기">
+                  <PopoverTrigger className="flex items-center gap-1 border border-input px-1.5 py-px text-2xs text-muted-foreground hover:border-foreground hover:text-foreground">
+                    <KindIcon kind={draft.kind} size={11} />
+                    {kindOf({ kind: draft.kind }).label}
+                  </PopoverTrigger>
+                </Tooltip>
+
+                <PopoverContent align="start" className="flex flex-wrap gap-px p-1" aria-label="일정 종류">
+                  {EVENT_KINDS.map((k) => (
+                    <button
+                      key={k.id}
+                      type="button"
+                      className={`flex items-center gap-1 px-2 py-1 text-2xs ${
+                        draft.kind === k.id
+                          ? 'bg-foreground text-background'
+                          : 'text-muted-foreground hover:bg-accent'
+                      }`}
+                      onClick={() => {
+                        setKindPick(k.id);
+                        if (k.id === 'birthday' || k.id === 'anniversary') setYearlyPick(true);
+                        setKindOpen(false);
+                      }}
+                    >
+                      <KindIcon kind={k.id} size={13} />
+                      {k.label}
+                    </button>
+                  ))}
+                </PopoverContent>
+              </Popover>
 
               <button
                 type="button"
@@ -461,30 +482,6 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
               날짜를 끌면 여러 날 일정 ·{' '}
               <b className="font-medium text-muted-foreground">내일 3시 팀 미팅</b> 처럼 적어도 돼요
             </p>
-          )}
-
-          {kindOpen && text.trim() && (
-            <div className="absolute top-full right-0 z-20 mt-1 flex flex-wrap gap-px border border-input bg-popover p-1">
-              {EVENT_KINDS.map((k) => (
-                <button
-                  key={k.id}
-                  type="button"
-                  className={`flex items-center gap-1 px-2 py-1 text-2xs ${
-                    draft.kind === k.id
-                      ? 'bg-foreground text-background'
-                      : 'text-muted-foreground hover:bg-accent'
-                  }`}
-                  onClick={() => {
-                    setKindPick(k.id);
-                    if (k.id === 'birthday' || k.id === 'anniversary') setYearlyPick(true);
-                    setKindOpen(false);
-                  }}
-                >
-                  <KindIcon kind={k.id} size={13} />
-                  {k.label}
-                </button>
-              ))}
-            </div>
           )}
         </div>
       )}
@@ -691,23 +688,23 @@ function EventForm({
           onChange={(e) => setEndDate(e.target.value)}
         />
         {endDate ? (
-          <button
-            type="button"
-            className="border border-input px-2 py-0.5 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground"
-            onClick={() => setEndDate('')}
-            title="하루짜리로"
-          >
-            하루
-          </button>
+          <Tooltip label="하루짜리로">
+            <Button
+              size="sm"
+              onClick={() => setEndDate('')}
+            >
+              하루
+            </Button>
+          </Tooltip>
         ) : (
-          <button
-            type="button"
-            className="border border-input px-2 py-0.5 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground"
-            onClick={() => setEndDate(addDays(date, 1))}
-            title="여러 날로"
-          >
-            여러 날
-          </button>
+          <Tooltip label="여러 날로">
+            <Button
+              size="sm"
+              onClick={() => setEndDate(addDays(date, 1))}
+            >
+              여러 날
+            </Button>
+          </Tooltip>
         )}
         {span && <span className="text-2xs tabular-nums text-muted-foreground">{span}</span>}
       </div>
@@ -721,9 +718,11 @@ function EventForm({
           onChange={(e) => setTime(e.target.value)}
         />
         {time && (
-          <button type="button" className="border border-input px-2 py-0.5 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground" onClick={() => setTime('')} title="종일로">
-            종일
-          </button>
+          <Tooltip label="종일로">
+            <Button size="sm" onClick={() => setTime('')}>
+              종일
+            </Button>
+          </Tooltip>
         )}
         <label className="flex cursor-pointer items-center gap-1.5 text-2xs text-muted-foreground">
           <input
@@ -754,9 +753,9 @@ function EventForm({
         <button type="button" className="bg-foreground px-3 py-1 text-2xs text-background disabled:opacity-30" onClick={submit} disabled={!title.trim()}>
           저장
         </button>
-        <button type="button" className="border border-input px-2 py-0.5 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground" onClick={onCancel}>
+        <Button size="sm" onClick={onCancel}>
           취소
-        </button>
+        </Button>
         {onDelete && (
           <button type="button" className="ml-auto border border-destructive px-2 py-0.5 text-2xs text-destructive hover:bg-destructive hover:text-background" onClick={() => void onDelete()}>
             삭제

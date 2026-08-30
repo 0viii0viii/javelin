@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { isTauri } from '../lib/platform';
 
-export const ZOOM_KEY = 'todo.zoom';
+export const ZOOM_KEY = 'javelin.zoom';
 
 /** 100% ~ 200%. 노안 대비로 위쪽을 넉넉히 둔다. */
 export const ZOOM_STEPS = [1, 1.1, 1.25, 1.4, 1.6, 1.8, 2] as const;

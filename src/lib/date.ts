@@ -24,16 +24,6 @@ export function dayStartISO(s: string): string {
   return strToDate(s).toISOString();
 }
 
-/** 그 날짜의 '끝'(= 다음날 00:00, 로컬)의 ISO timestamptz. */
-export function dayEndISO(s: string): string {
-  return strToDate(addDays(s, 1)).toISOString();
-}
-
-/** 로컬 오늘 00:00 ISO (오늘 완료분 하한). */
-export function localTodayStartISO(d = new Date()): string {
-  return dayStartISO(dateToStr(d));
-}
-
 /** YYYY-MM-DD 에 n일 더한 YYYY-MM-DD (음수 가능). */
 export function addDays(s: string, n: number): string {
   const d = strToDate(s);
@@ -57,22 +47,6 @@ export function relativeLabel(s: string, todayStr = localTodayStr()): string | n
   if (s === addDays(todayStr, -1)) return '어제';
   if (s === addDays(todayStr, 1)) return '내일';
   return null;
-}
-
-/** 짧은 상대 시각: "방금 · 5분 전 · 3시간 전 · 어제 · 5일 전 · 2026-06-30". */
-const shortDateFmt = new Intl.DateTimeFormat('ko-KR', { month: 'numeric', day: 'numeric' });
-export function relativeTime(iso: string, now = new Date()): string {
-  const then = new Date(iso);
-  const min = Math.floor((now.getTime() - then.getTime()) / 60000);
-  if (min < 1) return '방금';
-  if (min < 60) return `${min}분 전`;
-  const hour = Math.floor(min / 60);
-  if (hour < 24) return `${hour}시간 전`;
-  const day = Math.floor(hour / 24);
-  if (day === 1) return '어제';
-  if (day < 7) return `${day}일 전`;
-  if (then.getFullYear() !== now.getFullYear()) return dateToStr(then);
-  return shortDateFmt.format(then);
 }
 
 /** 두 날짜(YYYY-MM-DD) 사이의 일수. a 가 b 보다 뒤면 양수. */

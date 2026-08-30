@@ -1,6 +1,7 @@
 /* ===================================================================
    디자인 토큰 — 이 파일이 유일한 원본이다.
-   값은 '할 일 저널 — 괘선' 시안에서 그대로 뽑았다 (docs/design.md).
+   값은 '할 일 저널 — 괘선' 시안에서 뽑았다. 시안 문서는 남아 있지 않으므로
+   지금은 **이 파일이 곧 시안**이다 — 색을 바꾸려면 여기서 바꾼다.
 
    Tailwind 기본 스케일을 의도적으로 **지운다**. 산문 규칙이 아니라
    표현 자체를 불가능하게 만드는 게 목적이다:
@@ -16,7 +17,8 @@
 
 /* Tailwind 의 dark: 를 우리 테마 스위치에 연결한다.
    useTheme 이 <html data-theme="dark"> 를 세운다 — 기본값 .dark 클래스가 아니다.
-   이걸 빼먹으면 shadcn 컴포넌트의 다크 스타일이 통째로 죽는다. */
+   지금 화면은 dark: 유틸리티를 하나도 쓰지 않는다 (테마는 아래 토큰을 다시 잡아서 바꾼다).
+   그래도 걸어두는 이유: 언젠가 dark: 를 쓰는 순간, 이 연결이 없으면 조용히 안 먹는다. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 @theme {
@@ -27,6 +29,11 @@
   --sab: env(safe-area-inset-bottom, 0px);
   --sal: env(safe-area-inset-left, 0px);
 
+  /* 타이틀바를 없앤 데스크톱 창에서 신호등 버튼(traffic lights)이 차지하는 높이.
+     기본은 0 이고 macOS 데스크톱에서만 값이 잡힌다 — main.tsx 가 <html data-titlebar> 를 세운다.
+     웹은 물론 Windows 도 0 이다 (titleBarStyle: Overlay 가 macOS 전용이라 기본 타이틀바가 남는다). */
+  --titlebar: 0px;
+
   /* ── 기본 스케일 제거 ── */
   --color-*: initial;
   --radius-*: initial;
@@ -36,7 +43,8 @@
   --blur-*: initial;
   --font-*: initial;
 
-  /* 흰색·검정은 팔레트가 아니라 절대값이라 남긴다 (shadcn 이 text-white 를 쓴다). */
+  /* 흰색·검정은 팔레트가 아니라 절대값이라 지우지 않는다. 지금 쓰는 곳은 없지만
+     위의 --color-*: initial 이 이것까지 지우면 text-white 한 줄도 못 쓰게 된다. */
   --color-white: #ffffff;
   --color-black: #000000;
   --color-transparent: transparent;
@@ -48,8 +56,7 @@
   --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* ── 글자 크기 ──
-     Tailwind 기본(12/14/16)이 아니라 시안에서 뽑은 값이다.
-     shadcn 도 text-xs/text-sm 을 쓰므로 자동으로 이 스케일을 따른다. */
+     Tailwind 기본(12/14/16)이 아니라 화면에서 뽑은 값이다. */
   --text-*: initial;
   --text-2xs: 10.5px;
   --text-2xs--line-height: 1.4;
@@ -68,7 +75,12 @@
   --text-2xl--line-height: 1;
 
   /* ── 색 (라이트) ──
-     shadcn 이 기대하는 이름을 쓰되 값은 우리 것이다. */
+     이름은 shadcn 팔레트 규격이다. 관례라서가 아니라 `components/ui/` 의 컴포넌트가
+     이 이름을 그대로 기대하기 때문이다 (`bg-popover` · `text-popover-foreground` · `border-input`).
+     값은 전부 우리 것이다.
+
+     card · ring 처럼 아직 쓰는 곳이 없는 이름은 **그 이름을 쓰는 컴포넌트를 아직 안 받았다**는 뜻이다
+     (card=Card, ring=포커스 링). 지우면 그 컴포넌트를 받는 날 팔레트를 다시 고르게 된다. */
   --color-background: #ffffff;
   --color-foreground: #17181b;
   --color-card: #ffffff;
@@ -145,12 +157,30 @@
     color-scheme: dark;
   }
 
+  :root[data-titlebar='overlay'] {
+    --titlebar: 38px;
+  }
+
   body {
     background: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
+  }
+
+  /*
+   * 키보드 초점 표시. 버튼·탭 46개에 focus 스타일이 하나도 없어서 Tab 으로 옮겨 다닐 때
+   * 지금 어디에 있는지 보이지 않았다.
+   *
+   * 입력칸은 뺀다 — 이미 `focus:border-foreground` 로 테두리를 바꿔 표시하고, 그래서 일부러
+   * `outline-none` 을 걸어둔 자리다. 둘 다 켜면 표시가 겹친다.
+   *
+   * `:where()` 라 특이도가 0 이다. 컴포넌트가 자기 초점 스타일을 주면 그쪽이 이긴다.
+   */
+  :where(button, [role='button'], [role='tab'], a, summary):focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 1px;
   }
 
   ::-webkit-scrollbar {

@@ -20,7 +20,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
         │
         └──► .github/workflows/pages.yml
                build  → npm run build:web → dist 업로드
-               deploy → github-pages → https://0viii0viii.github.io/todo/
+               deploy → github-pages → https://0viii0viii.github.io/javelin/
 ```
 
 ## 절차
@@ -29,7 +29,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
    - `package.json`
    - `src-tauri/tauri.conf.json`
    - `src-tauri/Cargo.toml`
-   - `src-tauri/Cargo.lock` (`tauri-app` 항목)
+   - `src-tauri/Cargo.lock` (`javelin` 항목)
 2. 커밋 → `git push origin main`
 3. `git tag vX.Y.Z && git push origin vX.Y.Z`
 4. 빌드 성공 확인 후 `gh release edit vX.Y.Z --draft=false --latest`

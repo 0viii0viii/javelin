@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { remainingLabel, type Alarm } from '../hooks/useAlarms';
 import { addDays, dateToStr, localTodayStr, monthGrid, strToDate } from '../lib/date';
+import { Button } from './ui/button';
 
 type Mode = 'quick' | 'calendar';
 
@@ -113,9 +114,8 @@ export function AlarmPanel({ alarms, now, schedule, scheduleAt, cancel, onDone }
       ) : (
         <>
           <div className="mb-2 flex items-center justify-between">
-            <button
-              type="button"
-              className="grid size-6 place-items-center text-faint hover:text-foreground"
+            <Button
+              variant="icon"
               aria-label="이전 달"
               onClick={() => {
                 const d = new Date(viewMonth.y, viewMonth.m - 1, 1);
@@ -123,13 +123,12 @@ export function AlarmPanel({ alarms, now, schedule, scheduleAt, cancel, onDone }
               }}
             >
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
-            </button>
+            </Button>
             <span className="text-sm tabular-nums">
               {monthFmt.format(new Date(viewMonth.y, viewMonth.m, 1))}
             </span>
-            <button
-              type="button"
-              className="grid size-6 place-items-center text-faint hover:text-foreground"
+            <Button
+              variant="icon"
               aria-label="다음 달"
               onClick={() => {
                 const d = new Date(viewMonth.y, viewMonth.m + 1, 1);
@@ -137,7 +136,7 @@ export function AlarmPanel({ alarms, now, schedule, scheduleAt, cancel, onDone }
               }}
             >
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
-            </button>
+            </Button>
           </div>
 
           <div className="grid grid-cols-7">
@@ -241,14 +240,14 @@ export function AlarmPanel({ alarms, now, schedule, scheduleAt, cancel, onDone }
               <span className="text-2xs tabular-nums text-muted-foreground">
                 {remainingLabel(a.fireAt, now)}
               </span>
-              <button
-                type="button"
-                className="grid size-5 place-items-center text-faint hover:text-destructive"
+              <Button
+                variant="icon" size="sm"
+                className="hover:text-destructive"
                 aria-label="알람 취소"
                 onClick={() => cancel(a.id)}
               >
                 <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-              </button>
+              </Button>
             </li>
           ))}
         </ul>

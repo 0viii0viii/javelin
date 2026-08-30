@@ -9,14 +9,17 @@ import { useReminders } from '../hooks/useReminders';
 import { usePersonalInfo } from '../hooks/usePersonalInfo';
 import { useWindowFocus } from '../hooks/useWindowFocus';
 import { openQuickWindow, useHotkey } from '../hooks/useHotkey';
+import { useAlarms } from '../hooks/useAlarms';
+import { useZoom } from '../hooks/useZoom';
+import { useAutostart } from '../hooks/useAutostart';
 import { isTauri } from '../lib/platform';
-import { CONTEXTS, CONTEXT_LABEL, VIEWS, VIEW_LABEL } from '../lib/category';
 import { nextReminderAt } from '../lib/date';
 import { DaySection } from './DaySection';
 import { CalendarView } from './CalendarView';
 import { PersonalInfoView } from './PersonalInfoView';
-import { SettingsMenu } from './SettingsMenu';
+import { SideNav, MobileTopBar, MobileTabBar } from './Navigation';
 import { LoadingScreen } from './LoadingScreen';
+import { Button } from './ui/button';
 
 interface Props {
   user: User;
@@ -46,6 +49,12 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const { update, status, install, dismiss } = useUpdater();
   // 전역 단축키는 여기 한 번만 등록한다 (인스턴스가 둘이면 서로 등록을 해제한다)
   const { hotkey, setHotkey, status: hotkeyStatus, error: hotkeyError } = useHotkey();
+  // 알람·배율·자동 실행도 같은 이유로 여기서 한 번만 부른다. SettingsMenu 는 LNB 와
+  // 모바일 상단바 양쪽에 놓이고 둘은 CSS 로만 감춰져 있어서(display:none 은 언마운트가 아니다)
+  // 항상 둘 다 살아 있다 — 그 안에서 부르면 알람이 두 번 울린다.
+  const alarmsApi = useAlarms();
+  const zoomApi = useZoom();
+  const autostart = useAutostart();
   const { context, setContext, view, setView } = useWorkspace();
   // 개인정보의 열쇠는 여기서 들고 있는다 — PersonalInfoView 는 탭을 벗어나면 언마운트되므로
   // 거기에 두면 '앱 켠 뒤 한 번'이 아니라 '탭 열 때마다'가 된다
@@ -64,7 +73,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   useEffect(() => {
     if (!isTauri) return;
     let unlisten: (() => void) | undefined;
-    void listen('todo-added', () => void refetch()).then((fn) => {
+    void listen('javelin.added', () => void refetch()).then((fn) => {
       unlisten = fn;
     });
     return () => unlisten?.();
@@ -166,87 +175,80 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
 
   return (
     <div className="relative min-h-dvh bg-background font-sans text-foreground">
-      {update && (
-        <div className="flex items-center justify-between gap-3 border-b border-border bg-secondary px-6 py-2">
-          <span className="text-xs text-muted-foreground">
-            새 버전 <b className="font-medium text-foreground">{update.version}</b> 이 있어요
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              className="border border-foreground px-2.5 py-0.5 text-2xs text-foreground hover:bg-foreground hover:text-background disabled:opacity-50"
-              onClick={install}
-              disabled={status === 'downloading'}
-            >
-              {status === 'downloading' ? '설치 중…' : status === 'error' ? '다시 시도' : '업데이트'}
-            </button>
-            <button
-              type="button"
-              className="grid size-6 place-items-center text-faint hover:text-foreground"
-              aria-label="나중에"
-              onClick={dismiss}
-            >
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-          </div>
-        </div>
-      )}
+      <SideNav
+        context={context}
+        setContext={setContext}
+        view={view}
+        setView={setView}
+        theme={theme}
+        setTheme={setTheme}
+        onLogout={onLogout}
+        hotkey={hotkey}
+        setHotkey={setHotkey}
+        hotkeyStatus={hotkeyStatus}
+        hotkeyError={hotkeyError}
+        alarmsApi={alarmsApi}
+        zoomApi={zoomApi}
+        autostart={autostart}
+      />
 
-      <header className="sticky top-0 z-30 border-b border-border bg-background">
-        <div className="mx-auto flex h-12 max-w-2xl items-center justify-between px-6">
-          <nav className="flex items-center gap-4" role="tablist" aria-label="뷰 선택">
-            {VIEWS.map((v) => (
+      {/* LNB 는 fixed 라 문서 흐름에서 빠져 있다 — 본문은 margin 으로 비켜준다.
+          좌우를 flex 로 나누고 본문을 overflow:auto 로 두면 저널의 스크롤 로직이 죽는다
+          (docs/ui-invariants.md 1번). */}
+      <div className="sm:ml-40">
+      {/* 노치·다이나믹 아일랜드는 sticky top-0 요소를 그대로 덮는다 — 감싸는 쪽에 여백을 줘도
+          스크롤하면 다시 0 에 붙으므로, 붙는 요소 자체가 --sat 를 안고 있어야 한다.
+          업데이트 배너까지 한 덩어리로 묶는 이유도 같다 — 따로 두면 배너가 아일랜드 밑에 깔린다. */}
+      <div className="sticky top-0 z-20 bg-background pt-[var(--sat)]">
+        {/* 타이틀바를 없앤 창에서 본문 쪽 상단을 비워 LNB 의 신호등 자리와 눈높이를 맞춘다.
+            여기도 창을 끌 수 있어야 한다. 웹·Windows 에서는 --titlebar 가 0 이다. */}
+        <div data-tauri-drag-region className="h-[var(--titlebar)]" />
+
+        {update && (
+          <div className="flex items-center justify-between gap-3 border-b border-border bg-secondary px-6 py-2">
+            <span className="text-xs text-muted-foreground">
+              새 버전 <b className="font-medium text-foreground">{update.version}</b> 이 있어요
+            </span>
+            <div className="flex items-center gap-1">
               <button
-                key={v}
                 type="button"
-                role="tab"
-                aria-selected={view === v}
-                className={`text-sm ${
-                  view === v ? 'font-medium text-foreground' : 'text-faint hover:text-muted-foreground'
-                }`}
-                onClick={() => setView(v)}
+                className="border border-foreground px-2.5 py-0.5 text-2xs text-foreground hover:bg-foreground hover:text-background disabled:opacity-50"
+                onClick={install}
+                disabled={status === 'downloading'}
               >
-                {VIEW_LABEL[v]}
+                {status === 'downloading' ? '설치 중…' : status === 'error' ? '다시 시도' : '업데이트'}
               </button>
-            ))}
-          </nav>
-
-          <div className="flex items-center gap-3.5">
-            {/* 공간 전환을 설정 안에서 꺼냈다 — 하루에도 여러 번 오가는 것이라 한 번에 눌려야 한다 */}
-            <div className="flex border border-input" role="group" aria-label="공간 선택">
-              {CONTEXTS.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  aria-pressed={context === c}
-                  className={`px-2.5 py-0.5 text-xs ${
-                    context === c
-                      ? 'bg-foreground text-background'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                  onClick={() => setContext(c)}
-                >
-                  {CONTEXT_LABEL[c]}
-                </button>
-              ))}
+              <Button
+                variant="icon"
+                aria-label="나중에"
+                onClick={dismiss}
+              >
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </Button>
             </div>
-
-            <SettingsMenu
-              theme={theme}
-              setTheme={setTheme}
-              onLogout={onLogout}
-              hotkey={hotkey}
-              setHotkey={setHotkey}
-              hotkeyStatus={hotkeyStatus}
-              hotkeyError={hotkeyError}
-            />
           </div>
-        </div>
-      </header>
+        )}
 
-      <main className="relative mx-auto max-w-2xl px-6">
+        <MobileTopBar
+          context={context}
+          setContext={setContext}
+          theme={theme}
+          setTheme={setTheme}
+          onLogout={onLogout}
+          hotkey={hotkey}
+          setHotkey={setHotkey}
+          hotkeyStatus={hotkeyStatus}
+          hotkeyError={hotkeyError}
+          alarmsApi={alarmsApi}
+          zoomApi={zoomApi}
+          autostart={autostart}
+        />
+      </div>
+
+      {/* 좁은 화면에서는 하단 탭바가 본문 마지막 줄을 덮는다 — 탭바 높이 + 홈 인디케이터만큼 비운다 */}
+      <main className="relative mx-auto max-w-2xl px-6 pb-[calc(var(--sab)+3.5rem)] sm:pb-[var(--sab)]">
         {error && (
           <p className="my-2 border border-destructive px-3 py-2 text-sm text-destructive">{error}</p>
         )}
@@ -284,6 +286,9 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       </div>
       )}
       </main>
+      </div>
+
+      <MobileTabBar view={view} setView={setView} />
     </div>
   );
 }

@@ -12,8 +12,8 @@ import type { Category } from './types';
 export type Context = Category;
 export type View = 'todos' | 'calendar' | 'personal';
 
-export const CONTEXT_KEY = 'todo.context';
-export const VIEW_KEY = 'todo.view';
+export const CONTEXT_KEY = 'javelin.context';
+export const VIEW_KEY = 'javelin.view';
 
 export const CONTEXTS: Context[] = ['work', 'life'];
 export const VIEWS: View[] = ['todos', 'calendar', 'personal'];

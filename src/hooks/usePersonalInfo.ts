@@ -12,6 +12,16 @@ import type { PersonalInfo, InfoLine, Category } from '../lib/types';
 export type LockState = 'loading' | 'empty' | 'locked' | 'open';
 
 /**
+ * load() 의 `.order('pinned', desc).order('used_at', desc, nullsFirst: false)` 와 같은 순서.
+ * 낙관적 갱신이 서버를 다시 부르지 않으므로 이쪽에도 같은 규칙이 필요하다 — 둘이 어긋나면
+ * 새로고침하는 순간 목록이 다른 순서로 바뀐다.
+ */
+function byPinnedThenUsed(a: PersonalInfo, b: PersonalInfo) {
+  if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+  return (b.used_at ?? '').localeCompare(a.used_at ?? '');
+}
+
+/**
  * 개인정보 카드.
  *
  * 카드는 많아야 수십 장이라 전부 받아두고 검색·정렬·공간 구분은 클라이언트에서 한다.
@@ -127,13 +137,18 @@ export function usePersonalInfo(userId: string, context: Category) {
   /**
    * 낙관적 갱신만 하고 재조회하지 않는다 — 제목·라벨·값은 사용자가 입력 중에 바뀌는 필드라
    * 재조회하면 커서가 튄다 (CLAUDE.md).
+   *
+   * 그래서 순서도 여기서 직접 맞춘다. load() 의 order 는 서버에만 있어서, 낙관적 갱신은
+   * 자리를 바꾸지 않은 채 값만 갈아끼운다 — 고정을 켜도 카드가 맨 위로 안 올라갔다.
    */
   const update = useCallback(
     async (id: string, patch: Partial<Pick<PersonalInfo, 'title' | 'lines' | 'pinned'>>) => {
       let rollback: PersonalInfo[] = [];
       setItems((prev) => {
         rollback = prev;
-        return prev.map((c) => (c.id === id ? { ...c, ...patch } : c));
+        const next = prev.map((c) => (c.id === id ? { ...c, ...patch } : c));
+        // 고정을 켜고 끌 때만 다시 정렬한다. 제목·값 편집에도 정렬하면 타이핑 중 목록이 튄다.
+        return patch.pinned === undefined ? next : [...next].sort(byPinnedThenUsed);
       });
       const { error } = await supabase
         .from('personal_info')
@@ -163,7 +178,11 @@ export function usePersonalInfo(userId: string, context: Category) {
   /** 값을 꺼낸 시각. 자주 쓰는 카드를 위로 올리는 데만 쓰므로 실패해도 조용히 넘긴다. */
   const touch = useCallback(async (id: string) => {
     const at = new Date().toISOString();
-    setItems((prev) => prev.map((c) => (c.id === id ? { ...c, used_at: at } : c)));
+    // used_at 도 정렬 키다 — 여기서 다시 세우지 않으면 복사해도 카드가 안 올라오다가
+    // 다음 load() 때 갑자기 뛴다. pinned 와 같은 이유다 (byPinnedThenUsed 주석 참고).
+    setItems((prev) =>
+      [...prev.map((c) => (c.id === id ? { ...c, used_at: at } : c))].sort(byPinnedThenUsed),
+    );
     await supabase.from('personal_info').update({ used_at: at }).eq('id', id);
   }, []);
 

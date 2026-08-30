@@ -171,12 +171,12 @@ RLS 는 **다른 사용자**로부터 지킨다. 지키지 못하는 것은 DB �
 
 | 키 | 내용 | 정의 위치 |
 |---|---|---|
-| `todo-theme` | 다크/라이트 | `src/lib/theme.ts` |
-| `todo.context` | 업무/일상 | `src/lib/category.ts` |
-| `todo.view` | 할 일/캘린더/개인정보 | `src/lib/category.ts` |
-| `todo.hotkey` | 전역 단축키 조합 | `src/hooks/useHotkey.ts` |
-| `todo.zoom` | 화면 배율 | `src/hooks/useZoom.ts` |
-| `todo.alarms` | 예약된 독립 알람 목록 | `src/hooks/useAlarms.ts` |
+| `javelin.theme` | 다크/라이트 | `src/lib/theme.ts` |
+| `javelin.context` | 업무/일상 | `src/lib/category.ts` |
+| `javelin.view` | 할 일/캘린더/개인정보 | `src/lib/category.ts` |
+| `javelin.hotkey` | 전역 단축키 조합 | `src/hooks/useHotkey.ts` |
+| `javelin.zoom` | 화면 배율 | `src/hooks/useZoom.ts` |
+| `javelin.alarms` | 예약된 독립 알람 목록 | `src/hooks/useAlarms.ts` |
 | `sb-*-auth-token` | Supabase 세션 | supabase-js 가 관리 |
 
 **독립 알람이 기기 로컬인 것은 설계상 그렇다** — "지금부터 10분 뒤"는 이 기기 앞에 앉은

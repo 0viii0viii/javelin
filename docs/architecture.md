@@ -57,9 +57,9 @@
 
 | 계층 | 위치 | 하는 일 |
 |---|---|---|
-| 셸 | `src-tauri/` (Rust) | 창 띄우기, 트레이, 닫기→숨김, 자동 실행 등록. **비즈니스 로직 없음** |
+| 셸 | `src-tauri/` (Rust + `tauri.conf.json`) | 창 띄우기(타이틀바 없는 창), 트레이, 닫기→숨김, 자동 실행 등록. **비즈니스 로직 없음** |
 | UI + 로직 | `src/` | 화면, 상태, Supabase 호출, 날짜·반복·알림 계산 전부 |
-| 저장소 | Supabase | 테이블 3개 + RLS. 함수·트리거·엣지 함수 없음 |
+| 저장소 | Supabase | 테이블 4개 + RLS. 함수·트리거·엣지 함수 없음 |
 
 Rust 쪽은 사실상 고정 코드다. 기능 작업은 거의 항상 `src/` 안에서 끝난다.
 
@@ -82,16 +82,23 @@ Rust 쪽은 사실상 고정 코드다. 기능 작업은 거의 항상 `src/` �
 App
 ├─ AuthForm                                  (세션 없음)
 └─ TodoApp                                   (세션 있음)
+   ├─ Navigation                             화면 전환 chrome
+   │  ├─ SideNav      (≥sm) 좌측 LNB — 공간 전환 · 뷰 · SettingsMenu
+   │  ├─ MobileTopBar (<sm) 공간 전환 · SettingsMenu
+   │  └─ MobileTabBar (<sm) 하단 뷰 탭
+   │     SettingsMenu ├─ AlarmPanel · HotkeyPanel · ZoomPanel
+   │     ⚠️ SettingsMenu 는 위 둘에 **각각** 있고 감추는 건 CSS 뿐이라 항상 둘 다 마운트된다.
+   │        그래서 알람·배율·자동 실행 훅은 TodoApp 이 하나만 들고 내려준다.
    ├─ 업데이트 배너                          useUpdater
-   ├─ 탭바 (할 일 / 캘린더 / 개인정보)        ← 뷰(View)
-   ├─ 우상단
-   │  └─ SettingsMenu                        ← 공간(Context) 전환도 여기
-   │     ├─ AlarmPanel · HotkeyPanel · ZoomPanel
    │
    ├─ view=todos     ─ DaySection × N ─ TodoItem ─ ScheduleButton
    ├─ view=calendar  ─ CalendarView ─ EventForm
    └─ view=personal  ─ PersonalInfoView ─ CardEditor · LockForm
 ```
+
+화면 전환 chrome 은 폭에 따라 갈린다 (`src/components/Navigation.tsx`). Tailwind `sm`(640px)
+위는 좌측 LNB 하나, 아래는 상단바(공간·설정) + 하단 탭바(뷰)다. 데스크톱 창은 `minWidth: 700`
+이라 항상 LNB 쪽에 있다.
 
 축이 둘이다 (`src/lib/category.ts`):
 
@@ -116,7 +123,13 @@ src/
 ├── lib/                  순수 함수 · 상수 · 타입 (React 의존 없음)
 ├── hooks/                상태 + 부수효과 (Supabase, Tauri, 타이머)
 └── components/           화면
+    └── ui/               shadcn/ui — popover · tooltip · button (Radix 위에 덮은 얇은 껍데기)
 ```
+
+`components/ui/` 는 우리가 쓴 코드가 아니라 **shadcn 에서 복사해 온 것**이다 — 화면 컴포넌트는
+여기에 의존하지만 그 반대는 없다. **쓰는 곳이 있는 것만** 여기에 둔다 — Dialog·Select·Card 는 이 앱에 대응하는 화면이 없어서 안 받았다.
+`@/` 별칭을 쓰는 곳도 이 폴더뿐이다 (`shadcn add` 가 그 형태로 뱉는다). 저널·캘린더처럼
+이 앱 고유의 화면은 shadcn 에 대응물이 없어서 직접 짠다.
 
 의존 방향은 `components` → `hooks` → `lib` 한쪽뿐이다. `lib` 은 React 를 import 하지 않는다
 (`html.ts` 만 브라우저 DOM 을 파서로 쓴다).
@@ -129,7 +142,7 @@ src/
 | `html.ts` | 할 일 본문 HTML ↔ '제목 + 하위 체크리스트' 정규화, 요약, 붙여넣기 청소, 진행도 |
 | `event.ts` | 일정 회차 펼치기, 달력 lane 배치, 기간/N주년 라벨 |
 | `parseEvent.ts` | 한 줄 자연어 → 일정 (`8/10-13 제주도 여행`) |
-| `platform.ts` | `isTauri` — 데스크톱/웹 분기의 유일한 출처 |
+| `platform.ts` | `isTauri` · `isMacDesktop` — 플랫폼 분기의 유일한 출처 |
 
 ## 상태는 누가 가지고 있나
 
@@ -245,7 +258,7 @@ C 를 맨 앞으로 끌면
 **알람과 알림은 둘 다 1초 틱으로 시각을 비교한다** (이유는 [CLAUDE.md 규칙](../CLAUDE.md)).
 
 ```
-useAlarms    localStorage 'todo.alarms'  ──┐
+useAlarms    localStorage 'javelin.alarms'  ──┐
                                             ├─► 1초 틱 → 시각이 지났나?
 useReminders todos 의 remind_at          ──┘        │
                                                     ▼
@@ -279,7 +292,7 @@ Realtime 구독은 쓰지 않는다.
 |---|---|
 | `window` focus / `visibilitychange` | 할 일 |
 | Tauri `onFocusChanged` | 위와 같음 (네이티브 포커스를 웹 이벤트가 놓치는 경우 대비) |
-| Tauri 이벤트 `todo-added` | 빠른 추가 창이 넣었을 때 |
+| Tauri 이벤트 `javelin.added` | 빠른 추가 창이 넣었을 때 |
 
 세 신호가 겹쳐 울릴 수 있으므로 **콜백은 여러 번 불려도 괜찮아야 한다.**
 
@@ -308,7 +321,7 @@ run()
 
 ```
  quick 창                          main 창
-   └── emit('todo-added') ───────► TodoApp   → refetch()
+   └── emit('javelin.added') ───────► TodoApp   → refetch()
  alarm 창
    └── emit('alarm-snooze') ─────► SettingsMenu → useAlarms.schedule()
 ```
@@ -326,7 +339,7 @@ run()
 
 | | 데스크톱 | 웹 |
 |---|---|---|
-| `base` | `/` | `/todo/` |
+| `base` | `/` | `/javelin/` |
 | 진입 HTML | index · quick · alarm | index 만 |
 | PWA 플러그인 | 없음 | `VitePWA` |
 
@@ -337,6 +350,7 @@ run()
 | 자동 실행 | 없음 | `useAutostart` → `available=false` |
 | 화면 배율 | 브라우저 자체 확대 | `applyZoom` 즉시 return |
 | 자동 업데이트 | 서비스워커가 담당 | `useUpdater` 즉시 return |
+| 신호등 자리(`--titlebar`) | 0 (타이틀바가 없다) | `main.tsx` → `isMacDesktop` 일 때만 `data-titlebar` |
 | 링크 열기 | `<a>` 기본 동작 | `openUrl` 실패 시 `window.open` 폴백 |
 
 **서비스워커를 직접 등록하는 이유** (`src/lib/pwa.ts`): 홈 화면에 추가한 PWA 는 앱을

@@ -1,4 +1,4 @@
--- Todo App — Supabase 스키마
+-- Javelin — Supabase 스키마
 -- Supabase 대시보드 → SQL Editor 에 붙여넣고 실행하세요.
 -- (테이블 + RLS 정책 + 인덱스 생성)
 

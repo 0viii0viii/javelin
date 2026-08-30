@@ -96,7 +96,7 @@ function QuickAdd() {
     }
 
     setState('done');
-    void emit('todo-added'); // 메인 창이 듣고 새로고침
+    void emit('javelin.added'); // 메인 창이 듣고 새로고침
     setTimeout(dismiss, 450);
   }
 

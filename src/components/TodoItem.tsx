@@ -26,6 +26,8 @@ import { ALT_ENTER, SHIFT_ENTER } from '../lib/keys';
 import { ScheduleButton } from './ScheduleButton';
 import { ddayLabel, isDueUrgent, reminderLabel } from '../lib/date';
 import type { RepeatRule, TodoView } from '../lib/types';
+import { Tooltip } from './ui/tooltip';
+import { Button } from './ui/button';
 
 const REPEAT_LABEL: Record<RepeatRule, string> = {
   daily: '매일',
@@ -148,55 +150,61 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
 
       <span className="mt-0.5 flex shrink-0 items-center gap-1.5 max-sm:order-last max-sm:basis-full max-sm:pl-6">
         {sub.total > 0 && (
-          <span className="flex items-center gap-1.5" title="하위 항목 진행도">
-            {showBar && (
-              <span className="flex gap-px">
-                {Array.from({ length: sub.total }, (_, i) => (
-                  <span
-                    key={i}
-                    className={`h-1 w-2.5 ${i < sub.done ? 'bg-foreground' : 'bg-input'}`}
-                  />
-                ))}
+          <Tooltip label="하위 항목 진행도">
+            <span className="flex items-center gap-1.5">
+              {showBar && (
+                <span className="flex gap-px">
+                  {Array.from({ length: sub.total }, (_, i) => (
+                    <span
+                      key={i}
+                      className={`h-1 w-2.5 ${i < sub.done ? 'bg-foreground' : 'bg-input'}`}
+                    />
+                  ))}
+                </span>
+              )}
+              <span className="text-2xs tabular-nums text-faint">
+                {sub.done}/{sub.total}
               </span>
-            )}
-            <span className="text-2xs tabular-nums text-faint">
-              {sub.done}/{sub.total}
             </span>
-          </span>
+          </Tooltip>
         )}
 
         {todo.carried_over && (
-          <span
-            className="border border-destructive px-1.5 py-px text-2xs tracking-wide text-destructive"
-            title={`원래 날짜: ${todo.target_date}`}
-          >
-            이월
-          </span>
+          <Tooltip label={`원래 날짜: ${todo.target_date}`}>
+            <span className="border border-destructive px-1.5 py-px text-2xs tracking-wide text-destructive">
+              이월
+            </span>
+          </Tooltip>
         )}
 
         {todo.due_date && (
-          <span
-            className={`px-1.5 py-px text-2xs tabular-nums tracking-wide ${
-              isDueUrgent(todo.due_date)
-                ? 'border border-destructive text-destructive'
-                : 'border border-rule text-muted-foreground'
-            }`}
-            title={`마감: ${todo.due_date}`}
-          >
-            {ddayLabel(todo.due_date)}
-          </span>
+          <Tooltip label={`마감: ${todo.due_date}`}>
+            <span
+              className={`px-1.5 py-px text-2xs tabular-nums tracking-wide ${
+                isDueUrgent(todo.due_date)
+                  ? 'border border-destructive text-destructive'
+                  : 'border border-rule text-muted-foreground'
+              }`}
+            >
+              {ddayLabel(todo.due_date)}
+            </span>
+          </Tooltip>
         )}
 
         {todo.repeat && (
-          <span className="border border-rule px-1.5 py-px text-2xs tracking-wide text-muted-foreground" title="반복">
-            {REPEAT_LABEL[todo.repeat]}
-          </span>
+          <Tooltip label="반복">
+            <span className="border border-rule px-1.5 py-px text-2xs tracking-wide text-muted-foreground">
+              {REPEAT_LABEL[todo.repeat]}
+            </span>
+          </Tooltip>
         )}
 
         {todo.remind_at && !todo.done && (
-          <span className="text-2xs tabular-nums text-faint" title="알림">
-            {reminderLabel(todo.remind_at, todo.remind_rule)}
-          </span>
+          <Tooltip label="알림">
+            <span className="text-2xs tabular-nums text-faint">
+              {reminderLabel(todo.remind_at, todo.remind_rule)}
+            </span>
+          </Tooltip>
         )}
       </span>
 
@@ -213,11 +221,11 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
           />
         )}
 
-        <button
-          type="button"
-          className="grid size-6 place-items-center text-faint hover:text-foreground max-sm:hidden"
+        <Tooltip label={copied ? '복사됨' : '복사'}>
+        <Button
+          variant="icon"
+          className="max-sm:hidden"
           aria-label={copied ? '복사됨' : '복사'}
-          title={copied ? '복사됨' : '복사'}
           onClick={handleCopy}
         >
           {copied ? (
@@ -230,18 +238,19 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
               <path d="M5 15V5a2 2 0 0 1 2-2h10" />
             </svg>
           )}
-        </button>
+        </Button>
+        </Tooltip>
 
-        <button
-          type="button"
-          className="grid size-6 place-items-center text-faint hover:text-destructive"
+        <Button
+          variant="icon"
+          className="hover:text-destructive"
           aria-label="삭제"
           onClick={() => onDelete(todo.id)}
         >
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
             <path d="M6 6l12 12M18 6L6 18" />
           </svg>
-        </button>
+        </Button>
       </span>
     </li>
   );

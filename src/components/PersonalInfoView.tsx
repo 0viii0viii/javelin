@@ -171,10 +171,10 @@ export function PersonalInfoView({
         </button>
       </div>
 
-      <div className="grid grid-cols-3">
+      <div className="grid grid-cols-4">
         {/* 목록 — 제목만. 카드가 몇 장이든 이 칸의 모양이 변하지 않는 게 이 배치의 이유다 */}
         <nav
-          className={`col-span-3 border-border sm:col-span-1 sm:border-r ${
+          className={`col-span-4 border-border sm:col-span-1 sm:border-r ${
             selected ? 'hidden sm:block' : ''
           }`}
           aria-label="카드 목록"
@@ -200,7 +200,7 @@ export function PersonalInfoView({
         </nav>
 
         {/* 상세 — 긴 값이 잘리지 않도록 넓은 쪽을 준다 */}
-        <section className={`col-span-3 sm:col-span-2 ${selected ? '' : 'hidden sm:block'}`}>
+        <section className={`col-span-4 sm:col-span-3 ${selected ? '' : 'hidden sm:block'}`}>
           {!draft ? (
             <p className="px-4 py-6 text-sm text-faint">왼쪽에서 카드를 고르세요.</p>
           ) : (
@@ -274,7 +274,7 @@ function CardEditor({
   }
 
   return (
-    <div className="flex flex-col gap-3 px-1 py-3 sm:px-4">
+    <div className="flex flex-col gap-3 px-1 pt-3 pb-1 sm:px-4">
       <div className="flex items-center gap-2">
         <button
           type="button"
@@ -300,8 +300,10 @@ function CardEditor({
           aria-label={card?.pinned ? '고정 해제' : '위에 고정'}
           className={`p-1 ${card?.pinned ? 'text-foreground' : 'text-control hover:text-foreground'}`}
         >
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor">
-            <path d="M12 2 9 9l-7 3 7 3 3 7 3-7 7-3-7-3z" />
+          {/* 4각 별(sparkle)은 이제 AI 버튼 기호로 읽혀서 압정으로 바꿨다 */}
+          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 17.5V22" />
+            <path d="M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.3v.7a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.7a2 2 0 0 0-1.1-1.8l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
           </svg>
         </button>
         <button
@@ -320,34 +322,41 @@ function CardEditor({
         {draft.lines.map((line) => {
           const hidden = line.masked && !shown.has(line.id);
           return (
-            <div key={line.id} className="flex items-center gap-2 border-t border-border py-1.5">
-              <input
-                type="text"
-                value={line.label}
-                onChange={(e) => {
-                  const label = e.target.value;
-                  // 라벨을 처음 적을 때만 비밀 여부를 추측한다 — 이미 값을 적었으면 건드리지 않는다
-                  const guess = !line.value && looksSecret(label);
-                  setLine(line.id, guess ? { label, masked: true } : { label });
-                }}
-                placeholder="라벨"
-                aria-label="라벨"
-                className="w-16 shrink-0 bg-transparent text-xs text-muted-foreground outline-none placeholder:text-faint"
-              />
-              <input
-                type="text"
-                value={hidden ? MASK : line.value}
-                readOnly={hidden}
-                onFocus={() => setShownFor(line.id, true)}
-                onBlur={() => setShownFor(line.id, false)}
-                onChange={(e) => setLine(line.id, { value: e.target.value })}
-                placeholder="값"
-                aria-label={line.masked ? '값 (가려짐, 누르면 보입니다)' : '값'}
-                title={hidden ? '눌러서 보기' : undefined}
-                className={`min-w-0 flex-1 bg-transparent font-mono text-sm text-foreground outline-none placeholder:text-faint ${
-                  hidden ? 'cursor-pointer' : ''
-                }`}
-              />
+            <div key={line.id} className="flex items-center gap-2 border-t border-border py-2.5">
+              {/*
+                라벨과 값을 위아래로 쌓는다. 나란히 두면 한 줄을 둘이 나눠 갖게 되어
+                라벨을 넓히면 값이 잘리고, 값을 살리면 라벨이 잘린다 — 둘 다 온전히 보이는
+                폭이 애초에 없다. 세로로 두면 각자 줄 전체를 쓴다.
+              */}
+              <div className="flex min-w-0 flex-1 flex-col">
+                <input
+                  type="text"
+                  value={line.label}
+                  onChange={(e) => {
+                    const label = e.target.value;
+                    // 라벨을 처음 적을 때만 비밀 여부를 추측한다 — 이미 값을 적었으면 건드리지 않는다
+                    const guess = !line.value && looksSecret(label);
+                    setLine(line.id, guess ? { label, masked: true } : { label });
+                  }}
+                  placeholder="라벨"
+                  aria-label="라벨"
+                  className="w-full bg-transparent text-sm leading-tight text-muted-foreground outline-none placeholder:text-faint"
+                />
+                <input
+                  type="text"
+                  value={hidden ? MASK : line.value}
+                  readOnly={hidden}
+                  onFocus={() => setShownFor(line.id, true)}
+                  onBlur={() => setShownFor(line.id, false)}
+                  onChange={(e) => setLine(line.id, { value: e.target.value })}
+                  placeholder="값"
+                  aria-label={line.masked ? '값 (가려짐, 누르면 보입니다)' : '값'}
+                  title={hidden ? '눌러서 보기' : undefined}
+                  className={`w-full bg-transparent font-mono text-md leading-tight text-foreground outline-none placeholder:text-faint ${
+                    hidden ? 'cursor-pointer' : ''
+                  }`}
+                />
+              </div>
               {copied === line.id && <span className="shrink-0 text-2xs text-muted-foreground">복사됨</span>}
               {/*
                 이 버튼은 **화면에서 가릴지**만 정한다. 저장은 어느 쪽이든 암호화된다.
@@ -397,17 +406,17 @@ function CardEditor({
             </div>
           );
         })}
-      </div>
 
-      <div className="flex items-center gap-3 border-t border-border pt-2">
-        <button
-          type="button"
-          onClick={() => onEdit({ ...draft, lines: [...draft.lines, newLine()] })}
-          className="text-xs text-muted-foreground hover:text-foreground"
-        >
-          + 줄 추가
-        </button>
-        <span className="ml-auto text-2xs text-faint">{saved ? '저장됨' : ''}</span>
+        <div className="flex items-center gap-3 border-t border-border pt-2">
+          <button
+            type="button"
+            onClick={() => onEdit({ ...draft, lines: [...draft.lines, newLine()] })}
+            className="text-xs text-muted-foreground hover:text-foreground"
+          >
+            + 줄 추가
+          </button>
+          <span className="ml-auto text-2xs text-faint">{saved ? '저장됨' : ''}</span>
+        </div>
       </div>
     </div>
   );

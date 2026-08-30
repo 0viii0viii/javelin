@@ -4,7 +4,7 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { isTauri } from '../lib/platform';
 import { isMac } from '../lib/keys';
 
-export const HOTKEY_KEY = 'todo.hotkey';
+export const HOTKEY_KEY = 'javelin.hotkey';
 
 /**
  * 기본값은 OS 가 선점하지 않는 조합으로 고른다.

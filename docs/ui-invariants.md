@@ -7,7 +7,8 @@
 | 어디로 갔나 | |
 |---|---|
 | TipTap 결합 (2·3번) | `src/styles/editor.css` |
-| 안전 영역 · 모바일 16px 입력칸 · 스크롤바 (6·9번) | `src/theme.css` 의 `@layer base` |
+| 안전 영역 · 신호등 자리 (6·6-1번) | `src/theme.css` 의 `@theme` 토큰 |
+| 모바일 16px 입력칸 · 스크롤바 (9번) | `src/theme.css` 의 `@layer base` |
 | 나머지 | 각 컴포넌트의 유틸리티 클래스 |
 
 각 항목에 **깨졌는지 확인하는 법**을 같이 적었다. 새 UI 를 세운 뒤 이 목록으로 훑을 것.
@@ -106,13 +107,13 @@ html, body { background: transparent; overflow: hidden }
 
 그리고 이 두 창은 **메인 창의 `data-theme` 이 닿지 않는다** (별도 문서다).
 
-- `quick.css` — `quick.tsx` 가 localStorage 의 `todo-theme` 을 직접 읽어 `dataset.theme` 에 꽂는다.
+- `quick.css` — `quick.tsx` 가 localStorage 의 `javelin.theme` 을 직접 읽어 `dataset.theme` 에 꽂는다.
   창을 숨겼다 재사용하므로 **포커스를 받을 때마다 다시 읽는다**
 - `alarm.css` — `alarm.html?theme=light` 쿼리를 `alarm.tsx` 가 읽어 `dataset.theme` 에 꽂는다
   (알람 창은 매번 새로 만들므로 쿼리로 충분하다)
 
 새 디자인 시스템을 이 창들에도 적용할지는 **별도 결정**이다. 독립 번들이고 매우 단순해서
-Tailwind/shadcn 없이 두는 선택도 합리적이다.
+Tailwind 없이 두는 선택도 합리적이다.
 
 **확인법**: 전역 단축키로 빠른 추가 → 입력 바 바깥이 비쳐 보이는가.
 라이트/다크를 바꾼 뒤 빠른 추가·알람 창도 같이 바뀌는가.
@@ -124,9 +125,27 @@ Tailwind/shadcn 없이 두는 선택도 합리적이다.
 ```
 
 브라우저 탭·데스크톱에서는 0 이고 **홈 화면 PWA(standalone)에서만** 값이 잡힌다.
-현재는 모바일 미디어쿼리 안에서 상단바·모달 위치에 더해 쓰고 있다.
+상단 sticky 영역(`--sat`)·하단 탭바(`--sab`)·모달 위치가 이 값을 먹는다.
+sticky 요소는 **자기가** `--sat` 를 안아야 한다 — 감싸는 쪽에 여백을 줘도 스크롤하면 다시 0 에 붙는다.
 
 **확인법**: iPhone 홈 화면에 추가한 앱에서 상단 요소가 노치에 가리지 않는가.
+
+## 6-1. 타이틀바를 없앤 창은 '끌 자리'와 '신호등 자리'를 앱이 책임진다
+
+메인 창은 `titleBarStyle: "Overlay"` + `hiddenTitle` 이다. **macOS 전용 옵션이라**
+Windows·Linux 에는 기본 타이틀바가 그대로 남는다.
+
+- **신호등 자리** — `--titlebar` (`src/theme.css`). 기본 0 이고, `src/main.tsx` 가
+  macOS 데스크톱에서만 `<html data-titlebar="overlay">` 를 세워 값이 잡힌다.
+  LNB 상단과 본문 상단이 이 값을 같이 먹어 눈높이를 맞춘다.
+- **끌 자리** — 타이틀바가 없으니 창을 옮길 손잡이가 앱 안에 있어야 한다.
+  `data-tauri-drag-region` 을 LNB 상단·빈 공간과 본문 상단 띠에 걸어뒀다.
+  ⚠️ 이 속성은 **`core:window:allow-start-dragging` 권한이 없으면 에러도 없이 안 먹는다**
+  (`core:window:default` 에 포함돼 있지 않다). `src-tauri/capabilities/default.json` 참고.
+- `minWidth` 는 700 이다. Tailwind `sm`(640px) 아래로 줄면 데스크톱 창에서 모바일 레이아웃
+  (하단 탭바)이 나오고, 신호등이 상단바 위에 겹친다.
+
+**확인법**: LNB 위쪽 빈 곳을 잡고 창이 끌리는가. 신호등이 LNB 내용과 겹치지 않는가.
 
 ## 7. 한글 폰트는 generic `monospace` 보다 앞에
 
@@ -140,21 +159,63 @@ Tailwind/shadcn 없이 두는 선택도 합리적이다.
 
 **확인법**: 한글과 영문이 섞인 항목에서 줄마다 굵기가 달라 보이지 않는가.
 
-## 8. 오버레이는 아래를 막지 않는다
+## 8. 팝오버는 직접 짜지 않는다
 
-화면을 덮는 컨테이너는 `pointer-events: none`, 그 안의 실제 요소만 `auto` 로 되돌린다.
+`src/components/ui/popover.tsx` (shadcn/ui = Radix) 를 쓴다. 손으로 짜면 매번 같은 것을 빠뜨린다:
 
-```
-덮는 컨테이너  pointer-events-none
-실제 알맹이    pointer-events-auto
-```
+| 손으로 짜면 빠지던 것 | 실제로 치른 대가 |
+|---|---|
+| 트리거 기준 위치 계산 | 위치가 `top-9 right-0` 로 박혀서, LNB 로 옮길 때 `placement` prop 을 새로 만들어야 했다 |
+| 화면 밖 충돌 회피 | 좁은 화면을 `max-sm:fixed inset-x-2.5 top-14` 로 흉내 냈고, 노치가 생기자 그 `top` 을 손으로 고쳐야 했다 |
+| 포털 | `absolute` 라 조상에 `overflow-hidden` 이 생기면 잘린다 |
+| 닫을 때 포커스 복귀 | Escape 로 닫아도 포커스가 허공에 남았다 |
 
-지금 코드에 떠 있는 오버레이는 없다 — **다음에 만들 때를 위한 규칙**이다.
-안 지키면 보이지 않는 사각형이 화면을 먹어 아래를 못 누르게 된다.
+바깥 클릭과 Escape 만 듣는 건 절반이다.
 
-**확인법**: 오버레이가 떠 있는 동안 그 뒤의 항목을 클릭할 수 있는가.
+**포커스 트랩은 일부러 안 쓴다.** Radix 의 `modal` 을 켜야 트랩이 걸리는데, `modal` 은
+`react-remove-scroll` 로 **문서 스크롤을 잠근다** — 이 앱의 저널은 문서 스크롤에 얹혀 있어서
+(위 1번) 팝오버를 열 때마다 스크롤 상태가 흔들린다. 그래서 셋 다 비모달로 둔다.
+비모달에서도 Escape 로 닫으면 포커스는 트리거로 돌아온다 (Radix `onCloseAutoFocus`).
+Tab 으로 팝오버 밖으로 나가면 갇히지 않고 그대로 닫힌다 — 메뉴·피커로서는 이게 맞는 동작이다.
+
+**예외 없다** — 설정 · 일정(알림·마감·반복) · 캘린더 종류 고르기 셋 다 이걸 쓴다.
+`npm run guard` 가 `components/` 안의 바깥 클릭 리스너를 막는다 (`components/ui/` 만 예외).
+바깥 클릭 리스너는 '떠 있는 패널을 직접 만들고 있다'는 신호라서 그걸 감지 지점으로 삼았다.
+
+**확인법**: 팝오버를 키보드(Enter)로 열고 **Escape 로 닫았을 때 포커스가 열었던 버튼으로
+돌아오는가**. 좁은 화면에서 팝오버가 화면 밖으로 삐져나가지 않는가.
 
 ---
+
+## 8-1. 키보드 초점은 전역 규칙 하나가 책임진다
+
+```css
+/* src/theme.css 의 @layer base */
+:where(button, [role='button'], [role='tab'], a, summary):focus-visible {
+  outline: 2px solid var(--color-ring);
+}
+```
+
+버튼·탭 46개에 초점 스타일이 하나도 없어서 Tab 으로 옮겨 다닐 때 지금 어디에 있는지
+보이지 않았다. 컴포넌트마다 붙이지 않고 여기 한 줄로 두는 이유는, 새 버튼을 만들 때마다
+잊어버리는 종류의 것이기 때문이다.
+
+- **입력칸은 뺐다** — 이미 `focus:border-foreground` 로 표시하고, 그래서 일부러 `outline-none` 을
+  걸어둔 자리다. 둘 다 켜면 표시가 겹친다.
+- `:where()` 라 특이도가 0 이다. 컴포넌트가 자기 초점 스타일을 주면 그쪽이 이긴다.
+
+**확인법**: 마우스를 쓰지 않고 Tab 만으로 헤더·팝오버·항목을 훑을 때 초점이 늘 보이는가.
+
+## 8-2. 브레이크포인트로 감춘 컴포넌트도 살아서 돈다
+
+넓은 화면용 `SideNav` 와 좁은 화면용 `MobileTopBar` 는 `max-sm:hidden` / `sm:hidden` 으로
+갈라져 있다. 이건 **CSS 일 뿐 언마운트가 아니다** — 둘 다 항상 마운트되고 effect 도 둘 다 돈다.
+
+둘 다 `SettingsMenu` 를 렌더하므로, 그 안에서 `useAlarms()` 를 부르면 틱이 두 개 돌고
+같은 알람이 두 번 울린다. 그래서 알람·배율·자동 실행은 `TodoApp` 이 하나씩만 들고 prop 으로 내린다
+(`useHotkey` 와 같은 방식).
+
+**확인법**: 1분 뒤 알람을 걸고 창을 넓은 폭으로 둔 채 기다린다 — 알람 창이 **하나만** 떠야 한다.
 
 ## 9. iOS 입력칸은 16px 미만이면 안 된다
 
