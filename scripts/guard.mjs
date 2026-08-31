@@ -125,6 +125,19 @@ for (const f of files) {
   }
 }
 
+// ── 8. 화면이 그려졌다고 포커스를 주지 않는다 ─────────────────────────
+// 값 없는 autoFocus 는 '마운트 = 포커스'다. 모바일에서 포커스는 곧 키보드라
+// 탭을 열기만 해도 키보드가 올라온다. 의도가 있으면 autoFocus={조건} 으로 값을 밝힌다.
+// JSX 의 '값 없는 어트리뷰트' 모양만 잡는다 — 뒤가 줄 끝·태그 닫힘·다음 어트리뷰트인 경우.
+// (autoFocus ? …, autoFocus && …, 주석 속 언급, 구조 분해는 걸리지 않는다.)
+for (const f of files) {
+  // 빠른 추가·알람 창은 전역 단축키/알림으로 열린다 — '열림'이 곧 '입력 시작'이라 예외
+  if (DESKTOP_ENTRIES.has(f.rel)) continue;
+  for (const line of hits(f.text, /autoFocus(?=\s*($|\/?>)|\s+[A-Za-z-]+=)/)) {
+    fail('포커스', f.rel, line, "값 없는 autoFocus 금지 — 사용자가 입력을 시작한 행동에만 autoFocus={조건} 으로 준다 (CLAUDE.md '포커스')");
+  }
+}
+
 // ── 결과 ──────────────────────────────────────────────────────────────
 if (failures.length === 0) {
   console.log(`규칙 가드 통과 — ${files.length}개 파일, 위반 없음`);

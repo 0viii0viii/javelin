@@ -18,6 +18,8 @@ import {
 import { parseEventLine, rangeToText } from '../lib/parseEvent';
 import type { CalEvent, EventKind } from '../lib/types';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
+import { Sheet, SheetContent } from './ui/sheet';
+import { useNarrowScreen } from '../hooks/useNarrowScreen';
 import { Tooltip } from './ui/tooltip';
 import { Button } from './ui/button';
 
@@ -59,6 +61,15 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
   const { events, loading, error, add, update, remove } = useEvents(userId, context);
   const todayStr = localTodayStr();
   const today = strToDate(todayStr);
+
+  /**
+   * 좁은 화면에서는 그날의 목록을 달력 아래가 아니라 시트로 띄운다.
+   * 아래에 두면 상단바+헤더+그리드(384px) 뒤라 목록 첫 줄이 600px 근처 —
+   * 작은 폰에서는 접힌 화면 밖이라, 날짜를 눌러도 배경색 말고는 반응이 안 보인다.
+   * CSS 가 아니라 JS 로 가르는 이유는 useNarrowScreen 주석에 있다 (패널은 하나뿐이어야 한다).
+   */
+  const narrow = useNarrowScreen();
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const [year, setYear] = useState(today.getFullYear());
   const [month0, setMonth0] = useState(today.getMonth());
@@ -152,13 +163,28 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
   // 격자가 앞뒤 달을 걸치므로 해가 바뀌는 구간(12월·1월)을 위해 양옆 해도 같이 받는다
   const holidays = useHolidays(useMemo(() => [year - 1, year, year + 1], [year]));
 
-  // 달력 칸에 그릴 줄 — 보이는 격자 전체(앞뒤 달 끝자락 포함) 기준
-  const layout = useMemo(() => {
-    if (!grid.length) return { lines: {}, hidden: {} };
-    const from = grid[0].str;
-    const to = grid[grid.length - 1].str;
-    return layoutMonth(grid, occurrencesBetween(events, from, to), holidays, CELL_LINES);
-  }, [events, grid, holidays]);
+  // 보이는 격자 전체(앞뒤 달 끝자락 포함)의 회차. 배치를 둘 만들므로 펴는 건 한 번만 한다.
+  const occurrences = useMemo(
+    () => (grid.length ? occurrencesBetween(events, grid[0].str, grid[grid.length - 1].str) : []),
+    [events, grid],
+  );
+
+  // 넓은 화면: 제목이 들어가는 줄 배치
+  const layout = useMemo(
+    () => layoutMonth(grid, occurrences, holidays, CELL_LINES),
+    [grid, occurrences, holidays],
+  );
+
+  /**
+   * 좁은 화면: 제목 대신 막대(여러 날)와 점(하루짜리)만 그리므로 배치도 따로 잡는다.
+   * 공휴일을 빼고 배치하는 이유 — 좁은 칸에서는 이름을 첫 줄에 따로 두는 게 낫고,
+   * 그러면 lane 이 여러 날 일정만으로 촘촘해져 막대가 위쪽에 붙는다.
+   * 자르지 않으므로(`Infinity`) 점 개수는 실제와 같다.
+   */
+  const compact = useMemo(
+    () => layoutMonth(grid, occurrences, {}, Number.POSITIVE_INFINITY),
+    [grid, occurrences],
+  );
 
   const dayList = useMemo(() => occurrencesOn(events, picked), [events, picked]);
 
@@ -218,157 +244,15 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
     setPicked(todayStr);
   }
 
-  return (
-    <div className="pb-6">
-      {error && (
-        <p className="my-2 border border-destructive px-3 py-2 text-sm text-destructive">{error}</p>
-      )}
-
-      <div className="flex items-center gap-1 py-3">
-        <Button
-          variant="icon"
-          onClick={() => shiftMonth(-1)}
-          aria-label="이전 달"
-        >
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
-        </Button>
-        <span className="text-md font-semibold tabular-nums">
-          {monthFmt.format(new Date(year, month0, 1))}
-        </span>
-        <Button
-          variant="icon"
-          onClick={() => shiftMonth(1)}
-          aria-label="다음 달"
-        >
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
-        </Button>
-        <span className="flex-1" />
-        <Button
-          size="sm"
-          onClick={goToday}
-        >
-          오늘
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-7">
-        {WEEKDAYS.map((w, i) => (
-          <span
-            key={w}
-            className={`pb-1 pl-1 text-2xs ${i === 0 ? 'text-holiday' : 'text-faint'}`}
-          >
-            {w}
-          </span>
-        ))}
-      </div>
-
-      {/* 행 높이를 미리 고정한다 — 공휴일·일정이 비동기로 들어오면서 줄이 생기면
-          그 행만 커져 아래가 밀린다 (docs/ui-invariants.md #4) */}
-      <div className="grid grid-cols-7 border-t border-l border-border">
-        {grid.map((c) => {
-          const lines = layout.lines[c.str] ?? [];
-          const hidden = layout.hidden[c.str] ?? 0;
-          // lane 은 칸마다 비어 있을 수 있다 — 빈 줄만큼 자리를 남겨 막대 높이를 맞춘다
-          const rows: (typeof lines[number] | null)[] = [];
-          for (const ln of lines) {
-            while (rows.length < ln.lane) rows.push(null);
-            rows.push(ln);
-          }
-          const inSel = sel && c.str >= sel.from && c.str <= sel.to;
-          const isHoliday = c.dow === 0 || isDayOff(holidays[c.str]);
-          return (
-            <button
-              type="button"
-              key={c.str}
-              className={`relative flex h-18 flex-col max-sm:h-16 items-stretch gap-px border-r border-b border-border p-1 text-left ${
-                inSel ? 'bg-accent' : c.str === picked ? 'bg-secondary' : 'hover:bg-accent'
-              }`}
-              onPointerDown={(e) => {
-                if (e.button !== 0) return;
-                // 터치는 첫 요소가 포인터를 붙잡아 다른 칸의 enter 가 안 온다 — 놓아준다
-                if (e.currentTarget.hasPointerCapture?.(e.pointerId))
-                  e.currentTarget.releasePointerCapture(e.pointerId);
-                dragFrom.current = c.str;
-                dragTo.current = c.str;
-                setRange({ a: c.str, b: c.str });
-              }}
-              onPointerEnter={() => {
-                if (!dragFrom.current) return;
-                dragTo.current = c.str;
-                setRange({ a: dragFrom.current, b: c.str });
-              }}
-              onClick={(e) => {
-                // ⇧클릭 = 고른 날부터 여기까지 (끌기가 어려운 트랙패드용)
-                if (e.shiftKey && picked !== c.str) {
-                  const [a, b] = picked < c.str ? [picked, c.str] : [c.str, picked];
-                  setPicked(a);
-                  setEditing(null);
-                  setAdding(null);
-                  fillRange(a, b);
-                  return;
-                }
-                // 한 칸만 누르는 건 '고른 구간 놓기'이기도 하다
-                releaseUntouched();
-                setPicked(c.str);
-              }}
-            >
-              <span
-                className={`mb-0.5 self-start px-1 text-2xs tabular-nums ${
-                  c.str === todayStr
-                    ? 'bg-foreground text-background'
-                    : !c.inMonth
-                      ? 'text-control'
-                      : isHoliday
-                        ? 'text-holiday'
-                        : 'text-foreground'
-                }`}
-              >
-                {c.day}
-              </span>
-
-              <span className="flex min-h-0 flex-1 flex-col gap-px overflow-hidden">
-                {rows.map((ln, i) =>
-                  !ln ? (
-                    <span key={`gap${i}`} className="h-3 shrink-0" />
-                  ) : ln.holiday ? (
-                    <span
-                      key={ln.key}
-                      className={`h-3 shrink-0 truncate text-2xs ${
-                        isDayOff([ln.holiday]) ? 'text-holiday' : 'text-faint'
-                      }`}
-                      title={ln.holiday}
-                    >
-                      {ln.holiday}
-                    </span>
-                  ) : (
-                    <span
-                      key={ln.key}
-                      className={`flex h-3 shrink-0 items-center gap-1 overflow-hidden text-2xs ${
-                        ln.span ? 'bg-secondary px-0.5' : ''
-                      }`}
-                      title={ln.occurrence!.event.title}
-                    >
-                      {ln.head && <KindIcon kind={ln.occurrence!.event.kind} size={9} />}
-                      {ln.head && (
-                        <span className="truncate text-foreground">
-                          {ln.occurrence!.event.title}
-                        </span>
-                      )}
-                    </span>
-                  ),
-                )}
-              </span>
-              {hidden > 0 && (
-                <span className="absolute right-1 bottom-0.5 text-2xs tabular-nums text-faint">
-                  +{hidden}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex items-baseline gap-2 border-b border-foreground pt-6 pb-1.5">
+  /**
+   * 고른 날의 패널 — 날짜 머리 · 한 줄 입력 · 그날의 일정.
+   * 넓은 화면에서는 달력 바로 아래에, 좁은 화면에서는 시트 안에 **놓이는 자리만** 바뀐다.
+   * 양쪽에 각각 렌더하지 않는 이유: 한 줄 입력창이 둘이 되면 `inputRef` 가 나중 것을 가리켜
+   * 끌어서 채운 날짜가 보이지 않는 입력창으로 들어간다 (CSS 로 감춘 건 언마운트가 아니다).
+   */
+  const dayPanel = (
+    <>
+      <div className={`flex items-baseline gap-2 border-b border-foreground pb-1.5 ${narrow ? 'pt-2' : 'pt-6'}`}>
         <span className="text-md font-semibold tabular-nums">{dayLabel(picked)}</span>
         {(holidays[picked] ?? []).map((name) => (
           <span
@@ -382,7 +266,7 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
 
       {/* 한 줄로 적고 엔터. 잘못 읽을 수 있으니 해석 결과를 저장 전에 그대로 보여준다 */}
       {!adding && (
-        <div className="relative pt-2">
+        <div className="cal-compose relative pt-2">
           <input
             ref={inputRef}
             className="w-full border border-input px-2 py-1.5 text-sm outline-none placeholder:text-control focus:border-foreground"
@@ -569,6 +453,218 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
 
       {!loading && dayList.length === 0 && !adding && (
         <p className="py-6 text-center text-sm text-faint">이 날엔 일정이 없어요</p>
+      )}
+    </>
+  );
+
+  return (
+    <div className="pb-6">
+      {error && (
+        <p className="my-2 border border-destructive px-3 py-2 text-sm text-destructive">{error}</p>
+      )}
+
+      <div className="flex items-center gap-1 py-3">
+        <Button
+          variant="icon"
+          onClick={() => shiftMonth(-1)}
+          aria-label="이전 달"
+        >
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
+        </Button>
+        <span className="text-md font-semibold tabular-nums">
+          {monthFmt.format(new Date(year, month0, 1))}
+        </span>
+        <Button
+          variant="icon"
+          onClick={() => shiftMonth(1)}
+          aria-label="다음 달"
+        >
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m9 18 6-6-6-6" /></svg>
+        </Button>
+        <span className="flex-1" />
+        <Button
+          size="sm"
+          onClick={goToday}
+        >
+          오늘
+        </Button>
+      </div>
+
+      <div className="grid grid-cols-7">
+        {WEEKDAYS.map((w, i) => (
+          <span
+            key={w}
+            className={`pb-1 pl-1 text-2xs ${i === 0 ? 'text-holiday' : 'text-faint'}`}
+          >
+            {w}
+          </span>
+        ))}
+      </div>
+
+      {/* 행 높이를 미리 고정한다 — 공휴일·일정이 비동기로 들어오면서 줄이 생기면
+          그 행만 커져 아래가 밀린다 (docs/ui-invariants.md #4) */}
+      <div className="cal-days grid grid-cols-7 border-t border-l border-border">
+        {grid.map((c) => {
+          const lines = layout.lines[c.str] ?? [];
+          const hidden = layout.hidden[c.str] ?? 0;
+          // lane 은 칸마다 비어 있을 수 있다 — 빈 줄만큼 자리를 남겨 막대 높이를 맞춘다
+          const rows: (typeof lines[number] | null)[] = [];
+          for (const ln of lines) {
+            while (rows.length < ln.lane) rows.push(null);
+            rows.push(ln);
+          }
+          // 좁은 화면용 — 막대는 lane 을 지켜야 옆 칸과 이어진다 (빈 lane 은 자리만 남긴다)
+          const bars: (typeof lines[number] | null)[] = [];
+          for (const ln of compact.lines[c.str] ?? []) {
+            if (!ln.span) continue;
+            while (bars.length < ln.lane) bars.push(null);
+            bars.push(ln);
+          }
+          const dots = (compact.lines[c.str] ?? []).filter((ln) => !ln.span).length;
+          // 좁은 화면의 +N 은 '이 칸에서 못 본 것' 전부다 — 점 넘침과 잘린 막대를 같이 센다
+          const shownDots = Math.min(dots, 3);
+          const over = dots - shownDots + Math.max(0, bars.length - 2);
+          const holidayName = holidays[c.str]?.[0];
+          const inSel = sel && c.str >= sel.from && c.str <= sel.to;
+          const isHoliday = c.dow === 0 || isDayOff(holidays[c.str]);
+          return (
+            <button
+              type="button"
+              key={c.str}
+              className={`relative flex h-18 flex-col max-sm:h-16 items-stretch gap-px border-r border-b border-border p-1 text-left ${
+                inSel ? 'bg-accent' : c.str === picked ? 'bg-secondary' : 'hover:bg-accent'
+              }`}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                // 터치에서는 끌어서 고르지 않는다. 손가락으로 칸을 가로지르는 건 화면을 넘기는
+                // 동작과 같은 제스처라, 세로로 훑기만 해도 pointerenter 로 구간이 잡히고
+                // 브라우저가 스크롤을 가져가며 보내는 pointercancel 이 그걸 그대로 확정했다
+                // (달력을 훑었을 뿐인데 입력창에 '8/10-13 '이 꽂혔다).
+                // 모바일에서 여러 날은 '자세히' 의 폼에서 잡는다.
+                if (e.pointerType === 'touch') return;
+                dragFrom.current = c.str;
+                dragTo.current = c.str;
+                setRange({ a: c.str, b: c.str });
+              }}
+              onPointerEnter={() => {
+                if (!dragFrom.current) return;
+                dragTo.current = c.str;
+                setRange({ a: dragFrom.current, b: c.str });
+              }}
+              onClick={(e) => {
+                // ⇧클릭 = 고른 날부터 여기까지 (끌기가 어려운 트랙패드용)
+                if (e.shiftKey && picked !== c.str) {
+                  const [a, b] = picked < c.str ? [picked, c.str] : [c.str, picked];
+                  setPicked(a);
+                  setEditing(null);
+                  setAdding(null);
+                  fillRange(a, b);
+                  return;
+                }
+                // 한 칸만 누르는 건 '고른 구간 놓기'이기도 하다
+                releaseUntouched();
+                setPicked(c.str);
+                if (narrow) setSheetOpen(true);
+              }}
+            >
+              <span
+                className={`mb-0.5 self-start px-1 text-2xs tabular-nums ${
+                  c.str === todayStr
+                    ? 'bg-foreground text-background'
+                    : !c.inMonth
+                      ? 'text-control'
+                      : isHoliday
+                        ? 'text-holiday'
+                        : 'text-foreground'
+                }`}
+              >
+                {c.day}
+              </span>
+
+              {/* 넓은 화면 — 제목까지 읽힌다 */}
+              <span className="flex min-h-0 flex-1 flex-col gap-px overflow-hidden max-sm:hidden">
+                {rows.map((ln, i) =>
+                  !ln ? (
+                    <span key={`gap${i}`} className="h-3 shrink-0" />
+                  ) : ln.holiday ? (
+                    <span
+                      key={ln.key}
+                      className={`h-3 shrink-0 truncate text-2xs ${
+                        isDayOff([ln.holiday]) ? 'text-holiday' : 'text-faint'
+                      }`}
+                      title={ln.holiday}
+                    >
+                      {ln.holiday}
+                    </span>
+                  ) : (
+                    <span
+                      key={ln.key}
+                      className={`flex h-3 shrink-0 items-center gap-1 overflow-hidden text-2xs ${
+                        ln.span ? 'bg-secondary px-0.5' : ''
+                      }`}
+                      title={ln.occurrence!.event.title}
+                    >
+                      {ln.head && <KindIcon kind={ln.occurrence!.event.kind} size={9} />}
+                      {ln.head && (
+                        <span className="truncate text-foreground">
+                          {ln.occurrence!.event.title}
+                        </span>
+                      )}
+                    </span>
+                  ),
+                )}
+              </span>
+              {hidden > 0 && (
+                <span className="absolute right-1 bottom-0.5 text-2xs tabular-nums text-faint max-sm:hidden">
+                  +{hidden}
+                </span>
+              )}
+
+              {/* 좁은 화면 — 칸 안쪽은 40px 이고 글자는 10.5px 이라 제목은 서너 자에서 잘린다.
+                  읽히지 않는 글자를 지우고 '어디에 뭐가 있나'만 남긴다. 내용은 탭하면 열리는 시트가 맡는다.
+                  공휴일 이름만 남기는 건 그게 이 폭에서도 읽히는 유일한 글자라서다. */}
+              <span className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden sm:hidden">
+                {holidayName && (
+                  <span
+                    className={`h-3 shrink-0 truncate text-2xs ${
+                      isDayOff([holidayName]) ? 'text-holiday' : 'text-faint'
+                    }`}
+                  >
+                    {holidayName}
+                  </span>
+                )}
+                {bars.slice(0, 2).map((ln, i) => (
+                  // 칸의 안쪽 여백을 넘겨 그린다 — 여백만큼 끊기면 여러 날로 안 읽힌다
+                  <span
+                    key={ln ? ln.key : `gap${i}`}
+                    className={`-mx-1 h-1 shrink-0 ${ln ? 'bg-foreground' : ''}`}
+                  />
+                ))}
+                {(shownDots > 0 || over > 0) && (
+                  <span className="flex shrink-0 items-center gap-0.5">
+                    {Array.from({ length: shownDots }, (_, i) => (
+                      <span key={i} className="size-1 bg-foreground" />
+                    ))}
+                    {over > 0 && <span className="text-2xs tabular-nums text-faint">+{over}</span>}
+                  </span>
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 좁은 화면에서는 입력창이 시트 안에 있다 — 아무 표시도 없으면 '적는 곳'을 못 찾는다 */}
+      <p className="pt-3 text-center text-2xs text-faint sm:hidden">
+        날짜를 누르면 그날 일정을 보고 적을 수 있어요
+      </p>
+
+      {narrow ? (
+        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+          <SheetContent title={dayLabel(picked)}>{dayPanel}</SheetContent>
+        </Sheet>
+      ) : (
+        dayPanel
       )}
     </div>
   );

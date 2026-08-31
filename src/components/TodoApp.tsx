@@ -61,6 +61,15 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const personal = usePersonalInfo(user.id, context);
   const [focusId, setFocusId] = useState<string | null>(null);
   const dayRefs = useRef(new Map<string, HTMLElement>());
+  /**
+   * 저널의 스크롤 컨테이너. **문서가 아니라 이 요소가 스크롤한다.**
+   * 문서 스크롤을 쓰던 시절, 모바일 브라우저가 스크롤 상태에 따라 툴바를 접었다 폈다 하며
+   * 웹뷰 높이가 변해 하단 탭바가 화면에서 오르내렸다 — 뷰만 바꿔도 스크롤 위치가 달라져
+   * 바가 움직였다. 내부 컨테이너는 문서를 안 움직이므로 툴바가 고정된다.
+   * 아래 스크롤 로직 4곳은 전부 이 ref 기준이다 — 문서 기준(window/documentElement)으로
+   * 되돌리면 넷이 조용히 죽는다 (docs/ui-invariants.md 1번).
+   */
+  const scrollRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
   const didInit = useRef(false);
   const loadingMore = useRef(false);
@@ -87,7 +96,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       (entries) => {
         if (entries[0].isIntersecting && didInit.current && !loadingMore.current) {
           loadingMore.current = true;
-          prevHeight.current = document.documentElement.scrollHeight;
+          prevHeight.current = scrollRef.current?.scrollHeight ?? 0;
           loadMore();
         }
       },
@@ -101,17 +110,19 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   useLayoutEffect(() => {
     if (!didInit.current && !loading && days.length) {
       const el = dayRefs.current.get(todayStr);
+      const sc = scrollRef.current;
       if (el) el.scrollIntoView({ block: 'start' });
-      else window.scrollTo(0, document.documentElement.scrollHeight);
+      else if (sc) sc.scrollTop = sc.scrollHeight;
       didInit.current = true;
     }
   }, [loading, days, todayStr]);
 
   // 위로 과거를 더 불러오면 늘어난 높이만큼 보정해 스크롤 위치 유지
   useLayoutEffect(() => {
-    if (loadingMore.current) {
-      const diff = document.documentElement.scrollHeight - prevHeight.current;
-      if (diff > 0) window.scrollBy(0, diff);
+    const sc = scrollRef.current;
+    if (loadingMore.current && sc) {
+      const diff = sc.scrollHeight - prevHeight.current;
+      if (diff > 0) sc.scrollTop += diff;
       loadingMore.current = false;
     }
   }, [days]);
@@ -174,7 +185,10 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   if (loading) return <LoadingScreen />;
 
   return (
-    <div className="relative min-h-dvh bg-background font-sans text-foreground">
+    <div
+      ref={scrollRef}
+      className="relative h-dvh overflow-y-auto overscroll-contain bg-background font-sans text-foreground"
+    >
       <SideNav
         context={context}
         setContext={setContext}
@@ -193,8 +207,8 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       />
 
       {/* LNB 는 fixed 라 문서 흐름에서 빠져 있다 — 본문은 margin 으로 비켜준다.
-          좌우를 flex 로 나누고 본문을 overflow:auto 로 두면 저널의 스크롤 로직이 죽는다
-          (docs/ui-invariants.md 1번). */}
+          스크롤 컨테이너는 위의 바깥 div(scrollRef) **하나**다 — 본문을 또 overflow:auto 로
+          감싸면 스크롤 로직이 엉뚱한 요소를 잰다 (docs/ui-invariants.md 1번). */}
       <div className="sm:ml-40">
       {/* 노치·다이나믹 아일랜드는 sticky top-0 요소를 그대로 덮는다 — 감싸는 쪽에 여백을 줘도
           스크롤하면 다시 0 에 붙으므로, 붙는 요소 자체가 --sat 를 안고 있어야 한다.
@@ -247,8 +261,9 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
         />
       </div>
 
-      {/* 좁은 화면에서는 하단 탭바가 본문 마지막 줄을 덮는다 — 탭바 높이 + 홈 인디케이터만큼 비운다 */}
-      <main className="relative mx-auto max-w-2xl px-6 pb-[calc(var(--sab)+3.5rem)] sm:pb-[var(--sab)]">
+      {/* 좁은 화면에서는 하단 탭바가 본문 마지막 줄을 덮는다 — 탭바 높이 + 홈 인디케이터만큼 비운다.
+          탭바(Navigation 의 MobileTabBar) 높이를 바꾸면 이 4rem 도 같이 맞출 것 */}
+      <main className="relative mx-auto max-w-2xl px-6 pb-[calc(var(--sab)+4rem)] sm:pb-[var(--sab)]">
         {error && (
           <p className="my-2 border border-destructive px-3 py-2 text-sm text-destructive">{error}</p>
         )}

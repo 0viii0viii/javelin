@@ -23,10 +23,12 @@
 
 @theme {
   /* 노치·다이나믹 아일랜드·홈 인디케이터 등 OS 가 알려주는 안전 영역.
-     브라우저 탭에서는 0 이고, 홈 화면 PWA(standalone)에서만 값이 잡힌다. */
+     위·좌·우는 브라우저 탭에서도 값이 잡힌다 — Safari 는 주소창이 아래에 있어서
+     본문이 상태바·노치 밑까지 올라간다. 그래서 그대로 `env()` 를 쓴다.
+     **아래(`--sab`)만 다르다** — 값이 오간다. 이유는 아래 블록 주석에. */
   --sat: env(safe-area-inset-top, 0px);
   --sar: env(safe-area-inset-right, 0px);
-  --sab: env(safe-area-inset-bottom, 0px);
+  --sab: 0px;
   --sal: env(safe-area-inset-left, 0px);
 
   /* 타이틀바를 없앤 데스크톱 창에서 신호등 버튼(traffic lights)이 차지하는 높이.
@@ -109,10 +111,57 @@
   --color-rule: #dde1e5;       /* 배지 테두리 (행 괘선보다 진함) */
   /* 공휴일·일요일. destructive(삭제·오류)와 따로 둔다 — 여기서 빨강은 '위험'이 아니라 정보다. */
   --color-holiday: #c0453a;
+  /* 시트 뒤를 덮는 막. 팔레트의 '색'이 아니라 '뒤가 얼마나 죽나'라서 알파를 값에 함께 둔다. */
+  --color-scrim: #17181b52;
 
   /* ── 모서리: 각진 것만 ── */
   --radius: 0px;
   --radius-none: 0px;
+
+  /* ── 시트 여닫힘 ──
+     transition 이 아니라 animation 인 이유: Radix 는 닫을 때 **CSS 애니메이션이 끝나기를
+     기다렸다가** 언마운트한다. transition 으로 짜면 열림만 보이고 닫힘은 그냥 사라진다.
+     화면에서 움직이는 것은 지금 여기뿐이라 토큰도 여기 넷으로 끝난다. */
+  --animate-sheet-in: sheet-in 220ms cubic-bezier(0.32, 0.72, 0, 1);
+  --animate-sheet-out: sheet-out 160ms ease-in;
+  --animate-scrim-in: scrim-in 220ms ease-out;
+  --animate-scrim-out: scrim-out 160ms ease-in;
+
+  @keyframes sheet-in {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  @keyframes sheet-out {
+    from { transform: translateY(0); }
+    to { transform: translateY(100%); }
+  }
+  @keyframes scrim-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes scrim-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+}
+
+/*
+ * **아래쪽 안전 영역만** 홈 화면 PWA 에서 먹인다.
+ *
+ * `env(safe-area-inset-bottom)` 을 그냥 쓰면 브라우저 탭에서 값이 **오간다** — iOS Safari 는
+ * 아래 툴바가 펼쳐져 있으면 0 을 주다가, 스크롤로 툴바가 접히면 홈 인디케이터 몫을 준다.
+ * 그 값을 하단 탭바가 안쪽 여백으로 먹고 있어서 스크롤할 때마다 탭바 아래 여백이 늘었다 줄었다 했다.
+ * standalone 에서는 브라우저 UI 가 없어 값이 변하지 않으므로 그때만 켠다.
+ * 탭에서 0 이어도 안전하다 — 아래를 가리는 건 홈 인디케이터가 아니라 Safari 의 툴바이고,
+ * 그건 브라우저가 비켜준다.
+ *
+ * ⚠️ **위(`--sat`)까지 같이 묶지 말 것.** 위는 탭에서도 값이 필요하다 — 주소창이 아래에 있는
+ * Safari 는 본문을 상태바·노치 밑까지 올린다. 묶었다가 상단바가 노치에 가렸다.
+ */
+@media (display-mode: standalone) {
+  :root {
+    --sab: env(safe-area-inset-bottom, 0px);
+  }
 }
 
 /* 다크 — 원본 토큰만 다시 잡는다. */
@@ -143,6 +192,8 @@
   --color-control-sub: #333b44;
   --color-rule: #2b333b;
   --color-holiday: #d98274;
+  /* 어두운 바탕에서는 같은 알파로 덮어도 티가 안 난다 — 더 짙게 잡는다. */
+  --color-scrim: #00000099;
 }
 
 /* ===================================================================
@@ -165,7 +216,10 @@
     background: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
-    overflow-x: hidden;
+    /* 문서는 스크롤하지 않는다 — 스크롤은 각 화면의 h-dvh 컨테이너가 맡는다.
+       문서가 스크롤하면 모바일 브라우저가 툴바를 접었다 폈다 하며 웹뷰 높이가 변해
+       하단 탭바가 오르내린다. 근거와 대가: docs/ui-invariants.md 1번. */
+    overflow: hidden;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -197,16 +251,40 @@
   }
 
   /*
-   * iOS 는 16px 미만인 입력칸에 포커스가 가면 화면을 확대하고, 빠져나와도 그대로 둔다.
-   * 그래서 좁은 화면에서는 입력칸을 예외 없이 16px 로 맞춘다.
-   * (docs/ui-invariants.md #9 — 새 입력칸을 만들 때마다 걸리는 함정이라 개별 지정이 아니라
-   *  요소 단위로 건다.)
+   * 연속 탭을 확대로 읽지 않게 한다.
+   * 모바일 브라우저는 '두 번 빠르게 누르기'를 확대로 해석하려고 탭마다 300ms 를 기다리는데,
+   * 달력처럼 칸을 연달아 누르는 화면에서는 그게 그대로 **의도치 않은 확대**가 된다.
+   * `manipulation` 은 그 해석만 끄고 **손가락 확대(핀치)는 남긴다** — 접근성은 그대로다.
+   * 누를 수 있는 것에만 건다: 본문 글자 위에서는 두 번 눌러 확대하는 게 여전히 맞다.
    */
-  @media (max-width: 640px) {
-    input,
-    textarea,
-    [contenteditable='true'] {
-      font-size: 16px;
-    }
+  button,
+  [role='button'],
+  [role='tab'],
+  a,
+  summary,
+  label,
+  input,
+  textarea,
+  select {
+    touch-action: manipulation;
+  }
+}
+
+/*
+ * iOS 는 16px 미만인 입력칸에 포커스가 가면 화면을 확대하고, 빠져나와도 그대로 둔다.
+ * 그래서 좁은 화면에서는 입력칸을 예외 없이 16px 로 맞춘다.
+ * (docs/ui-invariants.md #9)
+ *
+ * ⚠️ **레이어 밖에 둔다.** `@layer base` 안에 있던 동안 이 규칙은 죽어 있었다 —
+ * 입력칸에는 `text-sm` 같은 유틸리티가 붙는데, 레이어 순서상 utilities 가 base 를 이겨서
+ * 실제 글자는 13px 이었고 iOS 는 계속 확대했다. 특이도 문제가 아니라 **레이어 문제**라
+ * 셀렉터를 아무리 길게 써도 base 안에서는 못 이긴다.
+ * 레이어에 속하지 않은 선언은 모든 레이어보다 세다 — 그래서 여기, 밖에 있어야 한다.
+ */
+@media (max-width: 640px) {
+  input,
+  textarea,
+  [contenteditable='true'] {
+    font-size: 16px;
   }
 }

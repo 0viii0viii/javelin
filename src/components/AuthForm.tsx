@@ -33,7 +33,9 @@ export function AuthForm() {
   }
 
   return (
-    <form className="relative mx-auto flex min-h-dvh max-w-xs flex-col justify-center gap-2 px-6 font-sans" onSubmit={handleSubmit}>
+    // 문서가 스크롤하지 않으므로(theme.css 의 body overflow) 넘칠 수 있는 화면은 자기 컨테이너로 스크롤한다
+    <div className="h-dvh overflow-y-auto font-sans">
+    <form className="relative mx-auto flex min-h-full max-w-xs flex-col justify-center gap-2 px-6" onSubmit={handleSubmit}>
       {/* 로그인 화면에는 LNB 가 없다 — 타이틀바를 없앤 창을 끌 자리를 여기서 따로 준다 */}
       <div data-tauri-drag-region className="fixed inset-x-0 top-0 h-[var(--titlebar)]" />
       {/* 마크는 아이콘 파일이 아니라 여기 직접 그린다 — 로그인 화면은 색이 테마를 따라야 하고,
@@ -94,5 +96,6 @@ export function AuthForm() {
         {mode === 'signin' ? '계정이 없나요? 회원가입' : '이미 계정이 있나요? 로그인'}
       </button>
     </form>
+    </div>
   );
 }

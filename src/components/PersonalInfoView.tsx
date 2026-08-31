@@ -461,13 +461,13 @@ function LockForm({
         {isSetup ? '잠금 비밀번호 정하기' : '개인정보 잠금 해제'}
       </h2>
 
+      {/* autoFocus 없음 — 탭을 열었을 뿐인데 모바일 키보드가 올라온다 (CLAUDE.md '포커스') */}
       <input
         type="password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
         placeholder="비밀번호"
         aria-label="잠금 비밀번호"
-        autoFocus
         className="border-b border-input bg-transparent pb-2 font-mono text-md text-foreground outline-none placeholder:text-faint focus:border-foreground"
       />
 

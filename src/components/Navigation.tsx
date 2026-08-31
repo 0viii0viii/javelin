@@ -11,9 +11,10 @@ import type { useAutostart } from '../hooks/useAutostart';
  * 화면 전환 chrome. 넓은 화면은 좌측 LNB 하나로 끝내고, 좁은 화면은 상단바(공간·설정) +
  * 하단 탭바(뷰)로 쪼갠다 — 엄지가 닿는 자리에 뷰 전환을 두려고.
  *
- * LNB 는 `fixed` 다. flex 로 좌우를 나누고 우측을 overflow:auto 로 두는 흔한 구현을 쓰면
- * 저널의 스크롤 로직(무한 스크롤·위치 보정·오늘로 점프)이 전부 조용히 죽는다 —
- * 그것들은 문서 스크롤을 전제한다. docs/ui-invariants.md 1번.
+ * LNB 는 `fixed` 다. 스크롤 컨테이너는 TodoApp 의 바깥 div(scrollRef) 하나뿐이고
+ * 저널의 스크롤 로직(무한 스크롤·위치 보정·오늘로 점프)이 전부 그 ref 를 잰다 —
+ * 여기서 flex 로 좌우를 나누고 우측에 새 overflow:auto 를 만들면 그 넷이 조용히 죽는다.
+ * docs/ui-invariants.md 1번.
  */
 
 const icons: Record<View, ReactNode> = {
@@ -151,7 +152,7 @@ export function MobileTabBar({ view, setView }: Pick<Props, 'view' | 'setView'>)
           type="button"
           role="tab"
           aria-selected={view === v}
-          className={`flex flex-1 flex-col items-center gap-0.5 py-1.5 text-2xs ${
+          className={`flex flex-1 flex-col items-center gap-1 py-2.5 text-2xs ${
             view === v ? 'text-foreground' : 'text-faint'
           }`}
           onClick={() => setView(v)}
