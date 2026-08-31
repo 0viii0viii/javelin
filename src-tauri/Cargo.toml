@@ -1,6 +1,6 @@
 [package]
 name = "javelin"
-version = "0.13.0"
+version = "0.14.0"
 description = "가볍고 컴팩트한 할 일 앱"
 authors = ["heon"]
 edition = "2021"
