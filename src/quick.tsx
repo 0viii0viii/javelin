@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom/client';
-import { getCurrentWindow } from '@tauri-apps/api/window';
+import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { emit } from '@tauri-apps/api/event';
 import { supabase } from './lib/supabase';
 import { localTodayStr } from './lib/date';
@@ -10,6 +10,35 @@ import { applyStoredTheme } from './lib/theme';
 import './quick.css';
 
 type State = 'idle' | 'saving' | 'done' | 'error';
+
+/** 창 최소 폭. 이보다 좁아지면 힌트 문구가 입력칸을 밀어낸다. */
+const MIN_WIDTH = 560;
+
+/**
+ * 창을 내용 크기에 맞춘다.
+ *
+ * 웹뷰 배율은 내용을 **좌상단 기준으로 확대할 뿐 창을 늘리지 않는다.** 창 크기가 고정이면
+ * 확대한 만큼 오른쪽·아래가 잘린다 — 100% 에서는 세로 여유가 정확히 0 이라 110% 만 돼도 티가 난다.
+ *
+ * 배율을 곱해서 계산하지 않고 **창이 실제로 몇 CSS 픽셀을 보여주고 있는지** 를 재서 환산한다.
+ * setZoom 이 레이아웃을 다시 흘리는지(리플로우) 그냥 확대하는지는 플랫폼마다 다른데,
+ * 이 방식은 어느 쪽이든 맞는다.
+ */
+async function fitWindow() {
+  const wrap = document.querySelector('.quick-wrap');
+  if (!wrap) return;
+  const w = getCurrentWindow();
+  const logical = (await w.innerSize()).toLogical(await w.scaleFactor());
+  const perCss = logical.width / window.innerWidth; // 지금 적용된 배율
+  const rect = wrap.getBoundingClientRect();
+  const pad = 8 * 2; // #root 의 padding
+  await w.setSize(
+    new LogicalSize(
+      Math.max(MIN_WIDTH, Math.ceil((rect.width + pad) * perCss)),
+      Math.ceil((rect.height + pad) * perCss),
+    ),
+  );
+}
 
 /**
  * 전역 단축키로 뜨는 한 줄 입력창.
@@ -34,6 +63,7 @@ function QuickAdd() {
   useEffect(() => {
     applyZoom(readZoom());
     applyStoredTheme();
+    void fitWindow();
   }, []);
 
   // 다시 불려 나올 때마다 초기화하고 포커스
@@ -43,12 +73,15 @@ function QuickAdd() {
     void w
       .onFocusChanged(({ payload: focused }) => {
         if (focused) {
-          // 창은 숨겨뒀다 재사용한다 — 그 사이 메인 창에서 바뀐 값을 다시 읽는다
+          // 창은 숨겨뒀다 재사용한다 — 그 사이 메인 창에서 바뀐 값을 다시 읽는다.
+          // 배율이 빠져 있어서 창을 만든 순간의 값에 얼어 있었다(테마·공간만 갱신됐다).
           setContext(normalizeContext(localStorage.getItem(CONTEXT_KEY)));
           applyStoredTheme();
+          applyZoom(readZoom());
           setState('idle');
           setMsg('');
           inputRef.current?.focus();
+          void fitWindow();
         } else {
           // 포커스를 잃으면 스포트라이트처럼 사라진다
           void w.hide();
