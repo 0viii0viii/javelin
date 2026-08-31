@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:desktop": "node scripts/dev-desktop.mjs",
     "build": "tsc && vite build",
     "build:web": "VITE_WEB=1 tsc && VITE_WEB=1 vite build",
     "guard": "node scripts/guard.mjs",

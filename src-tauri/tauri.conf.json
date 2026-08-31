@@ -4,7 +4,7 @@
   "version": "0.13.0",
   "identifier": "com.heon.javelin",
   "build": {
-    "beforeDevCommand": "npm run dev",
+    "beforeDevCommand": "npm run dev -- --strictPort",
     "devUrl": "http://localhost:1420",
     "beforeBuildCommand": "npm run build",
     "frontendDist": "../dist"

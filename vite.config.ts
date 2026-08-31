@@ -8,6 +8,8 @@ import { fileURLToPath, URL as NodeURL } from "node:url";
 const host = process.env.TAURI_DEV_HOST;
 // @ts-expect-error process is a nodejs global
 const isWeb = !!process.env.VITE_WEB; // 웹(PWA) 배포용 빌드인지
+// @ts-expect-error process is a nodejs global
+const devPort = Number(process.env.DEV_PORT) || 1420;
 
 // GitHub Pages 프로젝트 사이트는 /<repo>/ 아래에 놓인다.
 // 데스크톱(Tauri)은 루트에서 서빙되므로 웹 빌드일 때만 base 를 바꾼다.
@@ -94,10 +96,11 @@ export default defineConfig(async () => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
-  // 2. tauri expects a fixed port, fail if that port is not available
+  // 2. 포트가 밀리면 Tauri 는 devUrl 이 어긋나 빈 창이 뜬다. 그래서 strictPort 는 여기서
+  //    켜지 않고 beforeDevCommand 가 `--strictPort` 로 준다 — 데스크톱만 고정, 브라우저 dev 는
+  //    비는 포트로 알아서 올라간다(워크트리를 여러 개 동시에 볼 때).
   server: {
-    port: 1420,
-    strictPort: true,
+    port: devPort,
     host: host || false,
     hmr: host
       ? {
