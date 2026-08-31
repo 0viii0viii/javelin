@@ -39,8 +39,12 @@ export function PopoverContent({
         // 좁은 화면에서 화면 밖으로 나가지 않게 Radix 가 재는 가용 폭을 상한으로 쓴다.
         // 예전에는 이걸 max-sm:fixed + inset-x 로 흉내 냈고, 노치가 생기자 top 값을 손으로 고쳐야 했다.
         collisionPadding={10}
+        // ⚠️ overflow-y-auto 는 좁은 화면에만 건다.
+        // 스크롤 박스는 WebKit 이 별도 레이어로 합성하는데, 그 레이어는 웹뷰 배율이 정수배가
+        // 아닐 때 다시 그려지지 않고 확대만 된다 — 125% 에서 팝오버 글자만 뭉갠다(100%·200%는 멀쩡).
+        // 데스크톱은 창이 넉넉해서 스크롤이 필요 없다. 손수 짜던 시절에도 max-sm 에만 걸려 있었다.
         className={cn(
-          'z-50 max-h-[var(--radix-popover-content-available-height)] max-w-[var(--radix-popover-content-available-width)] overflow-y-auto border border-input bg-popover p-1.5 text-popover-foreground outline-none',
+          'z-50 max-w-[var(--radix-popover-content-available-width)] border border-input bg-popover p-1.5 text-popover-foreground outline-none max-sm:max-h-[var(--radix-popover-content-available-height)] max-sm:overflow-y-auto',
           className,
         )}
         {...props}

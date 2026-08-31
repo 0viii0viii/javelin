@@ -281,6 +281,9 @@ iOS Safari 는 글자가 16px 보다 작은 입력칸에 포커스가 가면 **�
 
 - **화면 배율** — CSS 가 아니라 웹뷰 자체를 확대한다(`setZoom`).
   `px` 를 쓰든 `rem` 을 쓰든 배율은 그대로 맞는다.
+  단, `useZoom` 이 `devicePixelRatio` 를 배율만큼 덮어쓴다는 건 알고 있어야 한다 —
+  Floating UI 가 팝오버 좌표를 그 값으로 반올림하는데, 웹뷰가 배율을 걸어도 그 값을
+  갱신하지 않아 팝오버 글자가 뭉갰다. 근거는 `src/hooks/useZoom.ts` 주석.
 - **캘린더 lane 계산 · 반복 회차 · 날짜 라벨** — 전부 `src/lib/` 의 순수 함수다. CSS 와 무관.
 - **다크/라이트 전환 방식** — `<html data-theme>` 속성 + localStorage.
   Tailwind 의 다크 모드도 같은 속성을 쓰도록 설정하면 그대로 이어진다.

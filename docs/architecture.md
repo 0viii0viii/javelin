@@ -86,7 +86,7 @@ App
    │  ├─ SideNav      (≥sm) 좌측 LNB — 공간 전환 · 뷰 · SettingsMenu
    │  ├─ MobileTopBar (<sm) 공간 전환 · SettingsMenu
    │  └─ MobileTabBar (<sm) 하단 뷰 탭
-   │     SettingsMenu ├─ AlarmPanel · HotkeyPanel · ZoomPanel
+   │     SettingsMenu ├─ AlarmPanel · HotkeyPanel
    │     ⚠️ SettingsMenu 는 위 둘에 **각각** 있고 감추는 건 CSS 뿐이라 항상 둘 다 마운트된다.
    │        그래서 알람·배율·자동 실행 훅은 TodoApp 이 하나만 들고 내려준다.
    ├─ 업데이트 배너                          useUpdater

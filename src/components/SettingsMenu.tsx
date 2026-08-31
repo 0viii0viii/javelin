@@ -4,7 +4,6 @@ import { useAlarms } from '../hooks/useAlarms';
 import { THEME_LABEL, type Theme } from '../lib/theme';
 import { AlarmPanel } from './AlarmPanel';
 import { HotkeyPanel } from './HotkeyPanel';
-import { ZoomPanel } from './ZoomPanel';
 import { useZoom } from '../hooks/useZoom';
 import { useAutostart } from '../hooks/useAutostart';
 import { isTauri } from '../lib/platform';
@@ -12,7 +11,7 @@ import { prettyAccelerator, type HotkeyStatus } from '../hooks/useHotkey';
 import { Tooltip } from './ui/tooltip';
 import { Button } from './ui/button';
 
-type Pane = 'menu' | 'alarm' | 'hotkey' | 'zoom';
+type Pane = 'menu' | 'alarm' | 'hotkey';
 
 interface Props {
   theme: string;
@@ -89,7 +88,7 @@ function Wrap({ tooltip, children }: { tooltip: string | null; children: React.R
   return tooltip ? <Tooltip label={tooltip}>{children}</Tooltip> : children;
 }
 
-/** 설정 — 알람·빠른 추가·글자 크기·자동 실행·테마·로그아웃.
+/** 설정 — 알람·빠른 추가·큰 글씨·자동 실행·테마·로그아웃.
  *  공간(업무/일상) 전환은 LNB 로 꺼냈다 — 하루에도 여러 번 오가는 것이라. */
 export function SettingsMenu({
   theme,
@@ -109,7 +108,7 @@ export function SettingsMenu({
   const [pane, setPane] = useState<Pane>('menu');
 
   const { alarms, now, schedule, scheduleAt, cancel } = alarmsApi;
-  const { zoom, setZoom, step: zoomStep, reset: zoomReset } = zoomApi;
+  const { large, setLarge } = zoomApi;
 
   function close() {
     setOpen(false);
@@ -148,7 +147,7 @@ export function SettingsMenu({
         align={above ? 'start' : 'end'}
         className="w-66"
         aria-label="설정"
-        // 하위 화면(알람·단축키·글자 크기)에서 Escape 는 팝오버를 닫는 대신 메뉴로 되돌린다
+        // 하위 화면(알람·단축키)에서 Escape 는 팝오버를 닫는 대신 메뉴로 되돌린다
         onEscapeKeyDown={(e) => {
           if (pane === 'menu') return;
           e.preventDefault();
@@ -180,11 +179,20 @@ export function SettingsMenu({
                   <span className="text-faint">{chevron}</span>
                 </Button>
 
-                <Button variant="row" onClick={() => setPane('zoom')}>
+                {/* 켜고 끄는 것뿐이라 별도 화면 없이 자동 실행과 같은 모양의 스위치로 둔다 */}
+                <Button
+                  variant="row"
+                  title="글자·체크박스·아이콘이 함께 커집니다"
+                  onClick={() => setLarge(!large)}
+                >
                   <span className="text-faint">{icons.zoom}</span>
-                  <span className="flex-1">글자 크기</span>
-                  <span className="text-2xs tabular-nums text-muted-foreground">{Math.round(zoom * 100)}%</span>
-                  <span className="text-faint">{chevron}</span>
+                  <span className="flex-1">큰 글씨</span>
+                  <span
+                    aria-hidden="true"
+                    className={`h-3.5 w-6 border p-px ${large ? 'border-foreground bg-foreground' : 'border-input'}`}
+                  >
+                    <span className={`block size-2.5 ${large ? 'translate-x-2.5 bg-background' : 'bg-control'}`} />
+                  </span>
                 </Button>
 
                 <Button
@@ -243,17 +251,11 @@ export function SettingsMenu({
                 </svg>
               </Button>
               <span className="text-sm font-medium">
-                {pane === 'alarm'
-                  ? '알람'
-                  : pane === 'zoom'
-                    ? '글자 크기'
-                    : '빠른 추가 단축키'}
+                {pane === 'alarm' ? '알람' : '빠른 추가 단축키'}
               </span>
             </div>
 
-            {pane === 'zoom' ? (
-              <ZoomPanel zoom={zoom} setZoom={setZoom} step={zoomStep} reset={zoomReset} />
-            ) : pane === 'hotkey' ? (
+            {pane === 'hotkey' ? (
               <HotkeyPanel hotkey={hotkey} setHotkey={setHotkey} status={hotkeyStatus} error={hotkeyError} />
             ) : (
               <AlarmPanel
