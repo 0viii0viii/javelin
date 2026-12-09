@@ -67,38 +67,6 @@ export function isDueUrgent(due: string, todayStr = localTodayStr()): boolean {
 }
 
 /**
- * 반복 규칙에 따른 다음 회차 날짜.
- * 밀린 항목(과거 target_date)을 완료해도 과거 날짜가 다시 생기지 않도록,
- * 오늘보다 뒤가 될 때까지 규칙을 반복 적용한다.
- */
-export function nextOccurrence(
-  from: string,
-  rule: 'daily' | 'weekdays' | 'weekly' | 'monthly',
-  todayStr = localTodayStr(),
-): string {
-  let d = from;
-  let guard = 0;
-  do {
-    if (rule === 'daily') d = addDays(d, 1);
-    else if (rule === 'weekly') d = addDays(d, 7);
-    else if (rule === 'weekdays') {
-      do {
-        d = addDays(d, 1);
-      } while ([0, 6].includes(strToDate(d).getDay())); // 토·일 건너뜀
-    } else {
-      // 매월 같은 날. 말일이 없는 달(2/31 등)은 그 달의 마지막 날로 맞춘다.
-      const base = strToDate(d);
-      const day = base.getDate();
-      const t = new Date(base.getFullYear(), base.getMonth() + 1, 1);
-      const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
-      t.setDate(Math.min(day, last));
-      d = dateToStr(t);
-    }
-  } while (d <= todayStr && ++guard < 400);
-  return d;
-}
-
-/**
  * 반복 알림의 다음 시각 — 시:분은 유지하고 날짜만 규칙대로 민다.
  * 앱이 꺼져 있어 여러 회차를 놓쳤어도 '지금 이후'가 될 때까지 진행한다.
  */

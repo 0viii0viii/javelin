@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { addDays, dateToStr, dayStartISO, localTodayStr, nextOccurrence } from '../lib/date';
+import { addDays, dateToStr, dayStartISO, localTodayStr } from '../lib/date';
 import { resetChecklist } from '../lib/html';
 import type { Category, RepeatRule, Todo, TodoView } from '../lib/types';
 
@@ -30,6 +30,7 @@ export function useJournal(userId: string | undefined) {
   const [fromDate, setFromDate] = useState(() => addDays(todayStr, -INITIAL_PAST_DAYS));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const pendingSaves = useRef(new Map<string, Promise<boolean>>());
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -155,65 +156,62 @@ export function useJournal(userId: string | undefined) {
     [userId, todayStr, load, incomplete],
   );
 
+  // 후속 회차가 복사하는 필드는 같은 행의 완료 요청보다 먼저 저장한다.
+  const saveRoutineFields = useCallback(async (
+    id: string,
+    patch: Partial<Pick<Todo, 'category' | 'content' | 'due_date' | 'repeat'>>,
+  ) => {
+    const saves = pendingSaves.current;
+    const save = (saves.get(id) ?? Promise.resolve()).then(async () => {
+      const { error } = await supabase.from('todos').update(patch).eq('id', id);
+      if (error) setError(error.message);
+      return !error;
+    });
+    saves.set(id, save);
+    await save;
+    if (saves.get(id) === save) saves.delete(id);
+  }, []);
+
   // 분류 변경 (업무 ↔ 일상) — 낙관적 갱신.
   const setCategory = useCallback(async (id: string, category: Category) => {
     setIncomplete((prev) => prev.map((t) => (t.id === id ? { ...t, category } : t)));
     setCompleted((prev) => prev.map((t) => (t.id === id ? { ...t, category } : t)));
-    const { error } = await supabase.from('todos').update({ category }).eq('id', id);
-    if (error) setError(error.message);
-  }, []);
+    await saveRoutineFields(id, { category });
+  }, [saveRoutineFields]);
 
   // 타이핑 저장 — refetch 하지 않음(커서 유지). 로컬 content 도 갱신.
   const updateContent = useCallback(async (id: string, content: string) => {
     setIncomplete((prev) => prev.map((t) => (t.id === id ? { ...t, content } : t)));
     setCompleted((prev) => prev.map((t) => (t.id === id ? { ...t, content } : t)));
-    const { error } = await supabase.from('todos').update({ content }).eq('id', id);
-    if (error) setError(error.message);
-  }, []);
+    await saveRoutineFields(id, { content });
+  }, [saveRoutineFields]);
 
   const toggle = useCallback(
     async (todo: TodoView) => {
-      const patch = todo.done
-        ? { done: false, completed_at: null }
-        : { done: true, completed_at: new Date().toISOString() };
-      const { error } = await supabase.from('todos').update(patch).eq('id', todo.id);
+      const complete = (content: string) => supabase.rpc('set_todo_completion', {
+        p_id: todo.id,
+        p_done: !todo.done,
+        p_local_today: localTodayStr(),
+        p_source_content: content,
+        p_next_content: todo.done ? null : resetChecklist(content),
+      });
+
+      // 체크박스를 눌러 에디터에서 포커스가 빠질 때 저장한 본문까지 다음 회차에 복사한다.
+      const save = todo.done ? undefined : pendingSaves.current.get(todo.id);
+      if (save && !(await save)) return;
+      let { error } = await complete(todo.content);
+      if (error?.code === 'PT409') {
+        const latest = await supabase.from('todos').select('content').eq('id', todo.id).single();
+        error = latest.error;
+        if (!error && latest.data) ({ error } = await complete(latest.data.content));
+      }
       if (error) {
         setError(error.message);
         return;
       }
-
-      // 반복 항목을 '완료'하면 다음 회차를 만들어 둔다 (해제할 때는 만들지 않는다).
-      if (!todo.done && todo.repeat) {
-        const next = nextOccurrence(todo.target_date, todo.repeat, todayStr);
-        // 오늘 체크해둔 하위 항목까지 그대로 넘어가면 내일 루틴이 이미 다 끝난 꼴이 된다
-        const nextContent = resetChecklist(todo.content);
-        // 완료 → 해제 → 완료를 반복해도 회차가 겹쳐 쌓이지 않게 먼저 확인한다
-        const { data: dup } = await supabase
-          .from('todos')
-          .select('id')
-          .eq('done', false)
-          .eq('target_date', next)
-          .eq('content', nextContent)
-          .eq('category', todo.category)
-          .limit(1);
-        if (dup?.length) {
-          await load();
-          return;
-        }
-        const { error: repeatError } = await supabase.from('todos').insert({
-          content: nextContent,
-          target_date: next,
-          sort_order: todo.sort_order,
-          category: todo.category,
-          repeat: todo.repeat,
-          due_date: todo.due_date ? next : null, // 마감일도 같이 밀어준다
-        });
-        if (repeatError) setError(repeatError.message);
-      }
-
       await load();
     },
-    [load, todayStr],
+    [load],
   );
 
   const remove = useCallback(
@@ -232,17 +230,15 @@ export function useJournal(userId: string | undefined) {
   const setDue = useCallback(async (id: string, due_date: string | null) => {
     setIncomplete((prev) => prev.map((t) => (t.id === id ? { ...t, due_date } : t)));
     setCompleted((prev) => prev.map((t) => (t.id === id ? { ...t, due_date } : t)));
-    const { error } = await supabase.from('todos').update({ due_date }).eq('id', id);
-    if (error) setError(error.message);
-  }, []);
+    await saveRoutineFields(id, { due_date });
+  }, [saveRoutineFields]);
 
   /** 반복 규칙 설정/해제. */
   const setRepeat = useCallback(async (id: string, repeat: RepeatRule | null) => {
     setIncomplete((prev) => prev.map((t) => (t.id === id ? { ...t, repeat } : t)));
     setCompleted((prev) => prev.map((t) => (t.id === id ? { ...t, repeat } : t)));
-    const { error } = await supabase.from('todos').update({ repeat }).eq('id', id);
-    if (error) setError(error.message);
-  }, []);
+    await saveRoutineFields(id, { repeat });
+  }, [saveRoutineFields]);
 
   /**
    * 알림 걸기/해제. remind_rule 을 주면 반복 알림이 되어 울린 뒤 다음 시각으로 넘어간다.
