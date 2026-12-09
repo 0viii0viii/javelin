@@ -7,7 +7,6 @@ import { useWorkspace } from '../hooks/useWorkspace';
 import { useTrayMenu } from '../hooks/useTrayMenu';
 import { useReminders } from '../hooks/useReminders';
 import { usePersonalInfo } from '../hooks/usePersonalInfo';
-import { useWindowFocus } from '../hooks/useWindowFocus';
 import { openQuickWindow, useHotkey } from '../hooks/useHotkey';
 import { useAlarms } from '../hooks/useAlarms';
 import { useZoom } from '../hooks/useZoom';
@@ -74,9 +73,6 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const didInit = useRef(false);
   const loadingMore = useRef(false);
   const prevHeight = useRef(0);
-
-  // 동기화: 창이 앞으로 나오면 다시 읽는다 (웹 이벤트 + Tauri 네이티브 포커스)
-  useWindowFocus(() => void refetch());
 
   // 빠른 추가 창에서 항목이 들어오면 바로 반영
   useEffect(() => {

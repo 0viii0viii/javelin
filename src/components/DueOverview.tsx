@@ -23,7 +23,11 @@ export function DueOverview({ items, todayStr }: { items: TodoView[]; todayStr: 
             <button
               type="button"
               className="flex min-h-10 w-full items-center gap-2 px-2 text-left text-sm hover:bg-accent"
-              onClick={() => document.getElementById(`todo-${todo.id}`)?.scrollIntoView({ block: 'center' })}
+              onClick={() => {
+                const row = document.getElementById(`todo-${todo.id}`);
+                row?.focus({ preventScroll: true });
+                row?.scrollIntoView({ block: 'center' });
+              }}
             >
               <span className="min-w-0 flex-1 truncate">{toSummary(todo.content, 80) || '빈 항목'}</span>
               <time dateTime={due} className="shrink-0 text-xs text-muted-foreground">{dayLabel(due)}</time>
