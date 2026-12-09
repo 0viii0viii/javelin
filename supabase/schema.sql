@@ -99,7 +99,9 @@ as $$
 declare
   source public.todos%rowtype;
   next_day date;
+  first_month date;
   next_month date;
+  monthly_day integer;
 begin
   -- 같은 원본의 완료/해제 요청을 직렬화한다. 기존 SELECT/UPDATE/INSERT RLS를 적용한다.
   select * into source
@@ -139,15 +141,30 @@ begin
     when 'weekly' then
       next_day := source.target_date + (greatest(p_local_today - source.target_date, 0) / 7 + 1) * 7;
     when 'monthly' then
-      next_day := source.target_date;
-      loop
-        next_month := (date_trunc('month', next_day::timestamp) + interval '1 month')::date;
+      first_month := (date_trunc('month', source.target_date::timestamp) + interval '1 month')::date;
+      next_month := greatest(first_month, date_trunc('month', p_local_today::timestamp)::date);
+
+      -- 한 번 줄어든 일자는 이후에도 유지된다. 연속한 두 해의 2월 중 적어도
+      -- 하나는 28일까지이므로, 처음 24개월 이후에는 일자가 더 줄어들지 않는다.
+      select least(
+        extract(day from source.target_date)::integer,
+        min(extract(day from month_start + interval '1 month - 1 day')::integer)
+      )
+      into monthly_day
+      from generate_series(
+        first_month::timestamp,
+        least(next_month::timestamp, first_month + interval '23 months'),
+        interval '1 month'
+      ) as months(month_start);
+
+      next_day := next_month + monthly_day - 1;
+      if next_day <= p_local_today then
+        next_month := (next_month + interval '1 month')::date;
         next_day := next_month + least(
-          extract(day from next_day)::integer,
+          monthly_day,
           extract(day from next_month + interval '1 month - 1 day')::integer
         ) - 1;
-        exit when next_day > p_local_today;
-      end loop;
+      end if;
   end case;
 
   insert into public.todos (routine_previous_id, content, target_date, sort_order, category, repeat, due_date)

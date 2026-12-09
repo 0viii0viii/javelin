@@ -150,13 +150,19 @@ def test_routines(api, sql, owner, other, legacy_done, legacy_open):
     for rule, target, today, expected in [
         ("weekdays", "2026-12-04", "2026-12-06", "2026-12-07"),
         ("weekly", "2026-11-29", "2026-12-06", "2026-12-13"),
+        ("monthly", "2026-03-31", "2026-04-30", "2026-05-30"),
         ("monthly", "2026-01-31", "2026-02-28", "2026-03-28"),
         ("monthly", "2028-01-31", "2028-01-31", "2028-02-29"),
+        ("monthly", "2028-01-31", "2028-02-29", "2028-03-29"),
+        ("monthly", "2027-03-31", "2029-02-28", "2029-03-28"),
+        ("monthly", "2008-01-31", "2026-12-09", "2026-12-28"),
+        ("monthly", "2008-01-31", "2026-12-28", "2027-01-28"),
+        ("monthly", "2008-01-15", "2026-12-20", "2027-01-15"),
     ]:
         id = insert(**{**fixture, "repeat": rule, "target_date": target})["id"]
         complete(id, today=today)
         assert children(id)[0]["target_date"] == expected
-    print("PASS: long-overdue daily, weekend, weekly anchor, month-end and leap year")
+    print("PASS: weekend, weekly anchor, month-end, leap year and multi-year carryover")
 
 
 def main():
