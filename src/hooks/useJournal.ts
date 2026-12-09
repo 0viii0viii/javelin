@@ -24,12 +24,23 @@ function completedLocalDate(iso: string): string {
  * - 과거로 무한 스크롤(loadMore)하며 완료분을 더 불러온다.
  */
 export function useJournal(userId: string | undefined) {
-  const todayStr = localTodayStr();
+  const [todayStr, setTodayStr] = useState(localTodayStr);
   const [incomplete, setIncomplete] = useState<Todo[]>([]);
   const [completed, setCompleted] = useState<Todo[]>([]);
   const [fromDate, setFromDate] = useState(() => addDays(todayStr, -INITIAL_PAST_DAYS));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    // 잠들어 있던 창도 깨어난 첫 틱에 로컬 날짜를 다시 읽는다.
+    const tick = () => setTodayStr(localTodayStr());
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener('visibilitychange', tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', tick);
+    };
+  }, []);
 
   const load = useCallback(async () => {
     if (!userId) return;

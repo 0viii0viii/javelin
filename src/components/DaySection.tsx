@@ -21,6 +21,7 @@ import { dayLabel, relativeLabel } from '../lib/date';
 import type { DaySection as DaySectionData } from '../hooks/useJournal';
 import type { RepeatRule, TodoView } from '../lib/types';
 import { TodoItem } from './TodoItem';
+import { DueOverview } from './DueOverview';
 
 interface Props {
   section: DaySectionData;
@@ -252,6 +253,8 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
 
       {isToday ? (
         <>
+          <DueOverview items={open} todayStr={todayStr} />
+
           {routines.length > 0 && (
             <>
               <p className="m-0 flex items-center gap-1.5 pt-3 pb-1 text-2xs tracking-wide text-faint">

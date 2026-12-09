@@ -277,7 +277,8 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
         <div ref={sentinelRef} className="h-px" />
         {visibleDays.map((section) => (
             <DaySection
-              key={section.dateStr}
+              // 자정에 오늘의 날짜가 바뀌어도 펼친 마감 목록과 편집기를 유지한다.
+              key={section.dateStr === todayStr ? 'today' : section.dateStr}
               ref={(el) => {
                 if (el) dayRefs.current.set(section.dateStr, el);
                 else dayRefs.current.delete(section.dateStr);
