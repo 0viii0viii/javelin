@@ -3,15 +3,20 @@ import ReactDOM from 'react-dom/client';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { emit } from '@tauri-apps/api/event';
 import { supabase } from './lib/supabase';
-import { localTodayStr } from './lib/date';
+import { addDays, localTodayStr } from './lib/date';
 import { CONTEXT_KEY, CONTEXT_LABEL, normalizeContext, type Context } from './lib/category';
 import { applyZoom, readZoom } from './hooks/useZoom';
 import { applyStoredTheme } from './lib/theme';
 import './quick.css';
 
 type State = 'idle' | 'saving' | 'done' | 'error';
+type Due = 'today' | 'tomorrow' | null;
 
-/** 창 최소 폭. 이보다 좁아지면 힌트 문구가 입력칸을 밀어낸다. */
+const DUE_OPTIONS = [
+  { value: 'today', label: '오늘' },
+  { value: 'tomorrow', label: '내일' },
+] as const;
+
 const MIN_WIDTH = 560;
 
 /**
@@ -30,14 +35,13 @@ async function fitWindow() {
   const w = getCurrentWindow();
   const logical = (await w.innerSize()).toLogical(await w.scaleFactor());
   const perCss = logical.width / window.innerWidth; // 지금 적용된 배율
-  const rect = wrap.getBoundingClientRect();
+  const { height } = wrap.getBoundingClientRect();
   const pad = 8 * 2; // #root 의 padding
-  await w.setSize(
-    new LogicalSize(
-      Math.max(MIN_WIDTH, Math.ceil((rect.width + pad) * perCss)),
-      Math.ceil((rect.height + pad) * perCss),
-    ),
+  const size = new LogicalSize(
+    Math.max(MIN_WIDTH, logical.width),
+    Math.ceil((height + pad) * perCss),
   );
+  if (size.width !== logical.width || size.height !== logical.height) await w.setSize(size);
 }
 
 /**
@@ -51,22 +55,31 @@ function QuickAdd() {
   );
   const [state, setState] = useState<State>('idle');
   const [msg, setMsg] = useState('');
+  const [due, setDue] = useState<Due>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const dueRef = useRef<HTMLDivElement>(null);
 
   const dismiss = useCallback(() => {
     setText('');
+    setDue(null);
     setState('idle');
+    setMsg('');
     void getCurrentWindow().hide();
   }, []);
 
   // 메인 창에서 정한 배율·테마를 그대로 따른다
   useEffect(() => {
-    applyZoom(readZoom());
+    void applyZoom(readZoom()).then(fitWindow);
     applyStoredTheme();
-    void fitWindow();
+    const wrap = document.querySelector('.quick-wrap');
+    if (!wrap) return;
+    // WebKit 은 첫 측정 뒤에도 스타일을 적용해 줄 높이를 바꿀 수 있다.
+    const observer = new ResizeObserver(() => void fitWindow());
+    observer.observe(wrap);
+    return () => observer.disconnect();
   }, []);
 
-  // 다시 불려 나올 때마다 초기화하고 포커스
+  // 숨겼다 다시 열어도 저장 중인 상태와 실패한 초안은 이어진다.
   useEffect(() => {
     const w = getCurrentWindow();
     let unlisten: (() => void) | undefined;
@@ -75,13 +88,10 @@ function QuickAdd() {
         if (focused) {
           // 창은 숨겨뒀다 재사용한다 — 그 사이 메인 창에서 바뀐 값을 다시 읽는다.
           // 배율이 빠져 있어서 창을 만든 순간의 값에 얼어 있었다(테마·공간만 갱신됐다).
-          setContext(normalizeContext(localStorage.getItem(CONTEXT_KEY)));
+          if (!inputRef.current?.value) setContext(normalizeContext(localStorage.getItem(CONTEXT_KEY)));
           applyStoredTheme();
-          applyZoom(readZoom());
-          setState('idle');
-          setMsg('');
+          void applyZoom(readZoom()).then(fitWindow);
           inputRef.current?.focus();
-          void fitWindow();
         } else {
           // 포커스를 잃으면 스포트라이트처럼 사라진다
           void w.hide();
@@ -96,35 +106,34 @@ function QuickAdd() {
 
   async function save() {
     const content = text.trim();
-    if (!content || state === 'saving') return;
+    if (!content || state === 'saving' || state === 'done') return;
     setState('saving');
+    const today = localTodayStr();
 
-    const { data: sess } = await supabase.auth.getSession();
-    if (!sess.session) {
+    try {
+      const { data: sess } = await supabase.auth.getSession();
+      if (!sess.session) throw new Error('로그인이 필요해요');
+
+      // 목록 맨 아래로: 현재 미완료 중 최대 sort_order + 1
+      const { data: last, error: orderError } = await supabase
+        .from('todos')
+        .select('sort_order')
+        .eq('done', false)
+        .order('sort_order', { ascending: false })
+        .limit(1);
+      if (orderError) throw new Error(orderError.message);
+
+      const { error } = await supabase.from('todos').insert({
+        content: `<p>${content.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)}</p>`,
+        target_date: today,
+        due_date: due === 'tomorrow' ? addDays(today, 1) : due === 'today' ? today : null,
+        sort_order: (last?.[0]?.sort_order ?? -1) + 1,
+        category: context,
+      });
+      if (error) throw new Error(error.message);
+    } catch (error) {
       setState('error');
-      setMsg('로그인이 필요해요');
-      return;
-    }
-
-    // 목록 맨 아래로: 현재 미완료 중 최대 sort_order + 1
-    const { data: last } = await supabase
-      .from('todos')
-      .select('sort_order')
-      .eq('done', false)
-      .order('sort_order', { ascending: false })
-      .limit(1);
-    const nextOrder = (last?.[0]?.sort_order ?? -1) + 1;
-
-    const { error } = await supabase.from('todos').insert({
-      content: `<p>${content.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)}</p>`,
-      target_date: localTodayStr(),
-      sort_order: nextOrder,
-      category: context,
-    });
-
-    if (error) {
-      setState('error');
-      setMsg(error.message);
+      setMsg(error instanceof Error ? error.message : '저장하지 못했어요');
       return;
     }
 
@@ -132,6 +141,8 @@ function QuickAdd() {
     void emit('javelin.added'); // 메인 창이 듣고 새로고침
     setTimeout(dismiss, 450);
   }
+
+  const locked = state === 'saving' || state === 'done';
 
   return (
     <div className={`quick-wrap ctx-${context}`}>
@@ -148,7 +159,7 @@ function QuickAdd() {
           placeholder="할 일 한 줄…"
           spellCheck={false}
           autoFocus
-          disabled={state === 'saving'}
+          readOnly={locked}
           onChange={(e) => {
             setText(e.target.value);
             if (state === 'error') setState('idle');
@@ -159,23 +170,70 @@ function QuickAdd() {
               void save();
             } else if (e.key === 'Escape') {
               e.preventDefault();
-              dismiss();
+              if (!locked) dismiss();
             } else if (e.key === 'Tab') {
               // Tab 으로 공간 전환
               e.preventDefault();
-              setContext((c) => (c === 'work' ? 'life' : 'work'));
+              if (!locked) setContext((c) => (c === 'work' ? 'life' : 'work'));
+            } else if (e.key === 'ArrowDown' && !locked) {
+              e.preventDefault();
+              const group = dueRef.current;
+              (group?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ??
+                group?.querySelector('button'))?.focus();
             }
           }}
         />
 
-        <span className={`quick-hint${state === 'error' ? ' bad' : ''}`}>
+      </div>
+      <div className="quick-footer">
+        <div
+          className="quick-due"
+          ref={dueRef}
+          role="group"
+          aria-label="마감"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              dismiss();
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault();
+              inputRef.current?.focus();
+            } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+              e.preventDefault();
+              const buttons = e.currentTarget.querySelectorAll('button');
+              const button = e.key === 'ArrowLeft' ? buttons[0] : buttons[1];
+              button?.focus();
+            }
+          }}
+        >
+          <span aria-hidden="true">마감</span>
+          {DUE_OPTIONS.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={due === value}
+              disabled={locked}
+              onClick={() => {
+                setDue((current) => (current === value ? null : value));
+                inputRef.current?.focus();
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <span
+          className={`quick-hint${state === 'error' ? ' bad' : ''}`}
+          role="status"
+          title={state === 'error' ? msg : undefined}
+        >
           {state === 'done'
-            ? msg || '추가됨'
+            ? '추가됨'
             : state === 'error'
               ? msg
               : state === 'saving'
                 ? '저장 중…'
-                : 'Enter 추가 · Tab 공간 · Esc 닫기'}
+                : 'Enter 추가 · Tab 공간 · ↓ 마감 · Esc 닫기'}
         </span>
       </div>
     </div>
