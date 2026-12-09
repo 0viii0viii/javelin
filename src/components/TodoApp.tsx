@@ -86,11 +86,18 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   // 빠른 추가 창에서 항목이 들어오면 바로 반영
   useEffect(() => {
     if (!isTauri) return;
+    let disposed = false;
     let unlisten: (() => void) | undefined;
-    void listen('javelin.added', () => void refetch()).then((fn) => {
-      unlisten = fn;
+    void listen('javelin.added', () => {
+      if (!disposed) void refetch();
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
     });
-    return () => unlisten?.();
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }, [refetch]);
 
   useEffect(() => {
@@ -163,14 +170,15 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
 
     const previous = lastJournal.current;
     if (!previous || previous.context !== context || previous.today !== todayStr) {
-      scrollToToday();
+      const today = dayRefs.current.get(todayStr);
+      if (today) sc.scrollTop += today.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
     } else if (firstDay < previous.firstDay) {
       const anchor = dayRefs.current.get(previous.firstDay);
       // 이전 첫 날짜 앞에 붙은 높이만 더한다. 응답을 기다리는 동안의 스크롤도 그대로 반영된다.
       if (anchor) sc.scrollTop += anchor.getBoundingClientRect().top - marker.getBoundingClientRect().bottom;
     }
     lastJournal.current = { context, today: todayStr, firstDay };
-  }, [context, view, loading, todayStr, firstDay, scrollToToday]);
+  }, [context, view, loading, todayStr, firstDay]);
 
   // 공간별 필터: 날짜 섹션은 그대로 두고 항목만 현재 공간(업무/일상)으로 거른다.
   const visibleDays = useMemo(
