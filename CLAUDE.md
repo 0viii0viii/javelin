@@ -188,7 +188,7 @@ Tailwind 기본 스케일을 **지워뒀다** — `rounded-lg`·`shadow-sm`·`bg
 
 # 환경
 
-- Node 20+, Rust(rustup).
+- Node 22.12+, Rust(rustup).
 - `.env` 는 git 제외. `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` 만 넣는다.
 - **anon key 는 클라이언트에 있어도 안전하다** (공개용). `service_role` 키는 절대 넣지 않는다.
 - 스키마 기준은 `supabase/schema.sql` 하나다. 마이그레이션 도구를 쓰지 않으므로
