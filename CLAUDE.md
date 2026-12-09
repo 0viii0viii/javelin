@@ -25,7 +25,8 @@ npm run check      # 타입 + 규칙 가드 + 데스크톱 빌드 + 웹 빌드
 ```
 
 개별로 돌릴 때: `npx tsc --noEmit` · `npm run guard` · `npm run build` · `npm run build:web`.
-자동화 테스트는 없다. 위 넷이 검증의 전부다.
+개인정보 카드 변경은 `npm run test:cards` 로 검증한다. 브라우저는 처음 한 번
+`npx playwright install chromium` 으로 준비한다. 카드는 더미 데이터로 만들고 Supabase 요청은 브라우저에서 가로챈다.
 
 # 배포
 
