@@ -232,7 +232,7 @@ export function DaySection({
       <header
         className={
           isToday
-            ? 'mb-0.5 flex items-baseline gap-2.5 border-b border-foreground pt-6 pb-1.5'
+            ? 'mb-0.5 flex items-baseline gap-2.5 border-b border-foreground pt-1 pb-1.5'
             : 'flex items-baseline gap-2 pt-5 pb-1'
         }
       >

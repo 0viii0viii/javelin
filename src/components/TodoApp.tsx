@@ -116,13 +116,12 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   }, [view, loading, hasMoreHistory, loadingHistory, historyError, loadMore]);
 
   const scrollToToday = useCallback(() => {
-    const heading = todayHeadingRef.current;
+    const today = dayRefs.current.get(todayStr);
     const sc = scrollRef.current;
     const header = headerRef.current;
-    if (!heading || !sc || !header) return;
-    // 모바일 상단바와 업데이트 배너를 합친 실제 높이만큼 제목을 아래에 둔다.
-    sc.scrollTop += heading.getBoundingClientRect().top - header.getBoundingClientRect().bottom - 4;
-  }, []);
+    if (!today || !sc || !header) return;
+    sc.scrollTop += today.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+  }, [todayStr]);
 
   function clearEditorFocusRequest() {
     focusRequest.current += 1;
@@ -170,15 +169,14 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
 
     const previous = lastJournal.current;
     if (!previous || previous.context !== context || previous.today !== todayStr) {
-      const today = dayRefs.current.get(todayStr);
-      if (today) sc.scrollTop += today.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+      scrollToToday();
     } else if (firstDay < previous.firstDay) {
       const anchor = dayRefs.current.get(previous.firstDay);
       // 이전 첫 날짜 앞에 붙은 높이만 더한다. 응답을 기다리는 동안의 스크롤도 그대로 반영된다.
       if (anchor) sc.scrollTop += anchor.getBoundingClientRect().top - marker.getBoundingClientRect().bottom;
     }
     lastJournal.current = { context, today: todayStr, firstDay };
-  }, [context, view, loading, todayStr, firstDay]);
+  }, [context, view, loading, todayStr, firstDay, scrollToToday]);
 
   // 공간별 필터: 날짜 섹션은 그대로 두고 항목만 현재 공간(업무/일상)으로 거른다.
   const visibleDays = useMemo(
