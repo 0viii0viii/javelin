@@ -44,12 +44,6 @@ type OpenCardsProps = Omit<ReturnType<typeof usePersonalInfo>, 'lockState' | 'se
   scope: PersonalInfo['category'];
 };
 
-interface PendingSave {
-  draft: Draft;
-  timer?: number;
-  write?: Promise<boolean>;
-}
-
 function OpenCards({
   scope,
   items,
@@ -59,12 +53,12 @@ function OpenCards({
   update,
   remove,
   touch,
-  reveal,
-  sealLines,
+  readCard,
+  queueSave,
+  flushSaves,
 }: OpenCardsProps) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const pendingSaves = useRef(new Map<string, PendingSave>());
   const selectionRequest = useRef(0);
   const list = useRef<HTMLElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -87,13 +81,11 @@ function OpenCards({
   }, [scope]);
 
   useLayoutEffect(() => {
-    const saves = pendingSaves.current;
     return () => {
       selectionRequest.current++;
-      for (const save of saves.values()) window.clearTimeout(save.timer);
-      saves.clear();
+      void flushSaves();
     };
-  }, []);
+  }, [flushSaves]);
 
   useLayoutEffect(() => {
     if (selectedId !== null || returnTo.current === null) return;
@@ -101,30 +93,6 @@ function OpenCards({
     returnTo.current = null;
     (origin && list.current?.contains(origin) ? origin : search.current)?.focus();
   }, [selectedId]);
-
-  // 카드마다 저장을 기다려야 다른 카드에서 입력을 시작해도 앞선 편집이 유지된다.
-  function queueSave(next: Draft, onSaved: (ok: boolean) => void) {
-    const saves = pendingSaves.current;
-    const entry = saves.get(next.id) ?? { draft: next };
-    entry.draft = next;
-    saves.set(next.id, entry);
-    window.clearTimeout(entry.timer);
-    entry.timer = window.setTimeout(async () => {
-      const isLatest = () => saves.get(next.id) === entry && entry.draft === next;
-      try {
-        const sealed = await sealLines(next.lines);
-        await entry.write?.catch(() => false);
-        if (!sealed || !isLatest()) return;
-        entry.write = update(next.id, { title: next.title, lines: sealed });
-        const ok = await entry.write;
-        if (isLatest()) onSaved(ok);
-      } catch {
-        if (isLatest()) onSaved(false);
-      } finally {
-        if (isLatest()) saves.delete(next.id);
-      }
-    }, 600);
-  }
 
   function selectCard(id: string | null) {
     selectionRequest.current++;
@@ -216,8 +184,7 @@ function OpenCards({
             <CardDetail
               key={selected.id}
               card={selected}
-              pendingDraft={pendingSaves.current.get(selected.id)?.draft}
-              reveal={reveal}
+              readCard={readCard}
               touch={touch}
               onSave={queueSave}
               onBack={() => {
@@ -226,8 +193,6 @@ function OpenCards({
               }}
               onPin={() => void update(selected.id, { pinned: !selected.pinned })}
               onDelete={() => {
-                window.clearTimeout(pendingSaves.current.get(selected.id)?.timer);
-                pendingSaves.current.delete(selected.id);
                 void remove(selected.id);
                 returnTo.current = selected.id;
                 selectCard(null);
@@ -242,10 +207,9 @@ function OpenCards({
 
 interface DetailProps {
   card: PersonalInfo;
-  pendingDraft?: Draft;
-  reveal: OpenCardsProps['reveal'];
+  readCard: OpenCardsProps['readCard'];
   touch: OpenCardsProps['touch'];
-  onSave: (next: Draft, onSaved: (ok: boolean) => void) => void;
+  onSave: OpenCardsProps['queueSave'];
   onBack: () => void;
   onPin: () => void;
   onDelete: () => void;
@@ -253,29 +217,30 @@ interface DetailProps {
 
 function CardDetail({
   card,
-  pendingDraft,
-  reveal,
+  readCard,
   touch,
   onSave,
   onBack,
   onPin,
   onDelete,
 }: DetailProps) {
-  const [draft, setDraft] = useState<Draft | null>(pendingDraft ?? null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [readFailed, setReadFailed] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
-  const [saveResult, setSaveResult] = useState<{ draft: Draft; ok: boolean } | null>(null);
+  const [saveResult, setSaveResult] = useState<boolean | null>(null);
   const [feedback, setFeedback] = useState<{ message: string } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const titleInput = useRef<HTMLInputElement>(null);
   const copyRequest = useRef<{ lineId: string } | null>(null);
   const copyTimer = useRef<number | undefined>(undefined);
-  const [source] = useState(() => ({ card, pendingDraft }));
+  const [source] = useState(card);
+  const editVersion = useRef(0);
 
   useLayoutEffect(() => {
     // 카드를 고른 사용자가 복호화를 기다리지 않고 상세에서 탐색을 시작할 수 있다.
     heading.current?.focus();
     return () => {
+      editVersion.current++;
       copyRequest.current = null;
       window.clearTimeout(copyTimer.current);
     };
@@ -287,30 +252,25 @@ function CardDetail({
 
   // 선택 하나의 스냅샷을 쓴다. 복사·고정·저장으로 목록이 갱신돼도 입력을 덮지 않는다.
   useEffect(() => {
-    if (source.pendingDraft) return;
     let active = true;
-    const { id, title, lines } = source.card;
-    void Promise.all(
-      lines.map(async (line) => ({
-        id: line.id,
-        label: line.label,
-        value: (await reveal(line)) ?? '',
-        masked: line.masked ?? false,
-      })),
-    ).then(
-      (lines) => {
-        if (active) setDraft({ id, title, lines });
+    void readCard(source).then(
+      (next) => {
+        if (active) setDraft(next);
       },
       () => {
         if (active) setReadFailed(true);
       },
     );
     return () => { active = false; };
-  }, [source, reveal]);
+  }, [source, readCard]);
 
   function edit(next: Draft) {
+    const version = ++editVersion.current;
     setDraft(next);
-    onSave(next, (ok) => setSaveResult({ draft: next, ok }));
+    setSaveResult(null);
+    onSave(next.id, next.title, next.lines, (ok) => {
+      if (editVersion.current === version) setSaveResult(ok);
+    });
   }
 
   function setLine(id: string, patch: Partial<InfoLine>) {
@@ -429,6 +389,17 @@ function CardDetail({
         <div className="flex flex-col">
           {draft.lines.map((line) => (
             <div key={line.id} className="flex items-center gap-2 border-t border-border py-2.5">
+              <button
+                type="button"
+                onClick={() => void copy(line)}
+                aria-label={line.label.trim() ? `${line.label.trim()} 복사` : '값 복사'}
+                className="shrink-0 p-1 text-control hover:text-foreground"
+              >
+                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.7">
+                  <rect x="9" y="9" width="12" height="12" />
+                  <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+                </svg>
+              </button>
               {/*
                 라벨과 값을 위아래로 쌓는다. 나란히 두면 한 줄을 둘이 나눠 갖게 되어
                 라벨을 넓히면 값이 잘리고, 값을 살리면 라벨이 잘린다 — 둘 다 온전히 보이는
@@ -470,29 +441,18 @@ function CardDetail({
                     <circle cx="12" cy="12" r="2.6" />
                   </svg>
               )}
-            </button>
-            <button
-              type="button"
-              onClick={() => void copy(line)}
-              aria-label={line.label ? `${line.label} 복사` : '값 복사'}
-              className="shrink-0 p-1 text-control hover:text-foreground"
-            >
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.7">
-                <rect x="9" y="9" width="12" height="12" />
-                <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={() => deleteLine(line.id)}
-              aria-label="줄 삭제"
-              className="shrink-0 p-1 text-control-sub hover:text-destructive"
-            >
-              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                <path d="M6 6l12 12M18 6L6 18" />
-              </svg>
-            </button>
-          </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => deleteLine(line.id)}
+                aria-label="줄 삭제"
+                className="shrink-0 p-1 text-control-sub hover:text-destructive"
+              >
+                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
           ))}
 
           <div className="flex items-center gap-3 border-t border-border pt-2">
@@ -504,7 +464,7 @@ function CardDetail({
               + 줄 추가
             </button>
             <span className="ml-auto text-2xs text-faint">
-              {saveResult?.draft === draft && (saveResult.ok ? '저장됨' : '저장하지 못했습니다.')}
+              {saveResult !== null && (saveResult ? '저장됨' : '저장하지 못했습니다.')}
             </span>
           </div>
         </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { createLock, openLock, encryptValue, decryptValue, type Lock } from '../lib/crypto';
 import type { PersonalInfo, InfoLine, Category } from '../lib/types';
@@ -10,6 +10,14 @@ import type { PersonalInfo, InfoLine, Category } from '../lib/types';
  * - `open`    풀렸다. DEK 가 메모리에 있다
  */
 export type LockState = 'loading' | 'empty' | 'locked' | 'open';
+
+interface PendingSave {
+  title: string;
+  sealed: Promise<InfoLine[] | null>;
+  timer?: number;
+  write?: Promise<boolean>;
+  flush: () => Promise<boolean> | undefined;
+}
 
 /**
  * load() 의 `.order('pinned', desc).order('used_at', desc, nullsFirst: false)` 와 같은 순서.
@@ -35,11 +43,26 @@ export function usePersonalInfo(userId: string, context: Category) {
   const [lockState, setLockState] = useState<LockState>('loading');
   const [dek, setDek] = useState<CryptoKey | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [failedSaveId, setFailedSaveId] = useState<string | null>(null);
+  const pendingSaves = useRef(new Map<string, PendingSave>());
+
+  useLayoutEffect(() => {
+    const saves = pendingSaves.current;
+    return () => {
+      for (const save of saves.values()) window.clearTimeout(save.timer);
+      pendingSaves.current = new Map();
+    };
+  }, [userId]);
+
+  const flushSaves = useCallback(async () => {
+    await Promise.all([...pendingSaves.current.values()].map((save) => save.flush()));
+  }, []);
 
   // 계정이 바뀌면 풀린 열쇠를 반드시 버린다 — 남겨두면 다음 사람의 값을 엉뚱한 키로 읽는다
   useEffect(() => {
     setDek(null);
     setItems([]);
+    setFailedSaveId(null);
     if (!userId) {
       setLockState('loading');
       return;
@@ -103,19 +126,22 @@ export function usePersonalInfo(userId: string, context: Category) {
       }
       const key = await openLock(password, data as Lock);
       if (!key) return false;
+      // 바로 다시 열어도 이전 값으로 목록을 읽지 않도록 잠그기 직전 저장을 기다린다.
+      await flushSaves();
       setDek(key);
       setLockState('open');
       await load();
       return true;
     },
-    [load],
+    [flushSaves, load],
   );
 
   const lock = useCallback(() => {
+    void flushSaves();
     setDek(null);
     setItems([]);
     setLockState('locked');
-  }, []);
+  }, [flushSaves]);
 
   const visible = useMemo(() => items.filter((c) => c.category === context), [items, context]);
 
@@ -179,15 +205,25 @@ export function usePersonalInfo(userId: string, context: Category) {
   );
 
   const remove = useCallback(async (id: string) => {
+    const saves = pendingSaves.current;
+    const save = saves.get(id);
+    if (save) {
+      window.clearTimeout(save.timer);
+      saves.delete(id);
+    }
     let rollback: PersonalInfo[] = [];
     setItems((prev) => {
       rollback = prev;
       return prev.filter((c) => c.id !== id);
     });
+    await save?.write;
+    if (pendingSaves.current !== saves) return;
     const { error } = await supabase.from('personal_info').delete().eq('id', id);
     if (error) {
       setError(error.message);
       setItems(rollback);
+    } else {
+      setFailedSaveId((failed) => failed === id ? null : failed);
     }
   }, []);
 
@@ -202,33 +238,67 @@ export function usePersonalInfo(userId: string, context: Category) {
     await supabase.from('personal_info').update({ used_at: at }).eq('id', id);
   }, []);
 
-  /**
-   * 화면에서 값을 읽을 때 쓴다.
-   * 못 풀면 암호화를 넣기 전에 저장된 평문이라는 뜻이라 그대로 돌려준다 — 다음 저장에 잠긴다.
-   */
-  const reveal = useCallback(
-    async (line: InfoLine): Promise<string | null> => {
-      if (!dek) return null;
-      return (await decryptValue(dek, line.value)) ?? line.value;
+  const readCard = useCallback(
+    async (card: PersonalInfo) => {
+      if (!dek) throw new Error('카드가 잠겨 있습니다.');
+      const pending = pendingSaves.current.get(card.id);
+      const sealed = await pending?.sealed;
+      const lines = await Promise.all((sealed ?? card.lines).map(async (line) => ({
+        id: line.id,
+        label: line.label,
+        // 암호화 도입 전 값은 다음 저장에서 암호화한다.
+        value: (await decryptValue(dek, line.value)) ?? line.value,
+        masked: line.masked ?? false,
+      })));
+      return { id: card.id, title: sealed && pending ? pending.title : card.title, lines };
     },
     [dek],
   );
 
-  /** 저장 직전에 부른다. 값은 **예외 없이** 잠근다 — 검색은 제목과 라벨만 보므로 평문일 이유가 없다. */
-  const sealLines = useCallback(
-    async (lines: InfoLine[]): Promise<InfoLine[] | null> => {
-      if (!dek) return null;
-      return Promise.all(
-        lines.map(async (l) => ({ ...l, value: await encryptValue(dek, l.value) })),
-      );
+  const queueSave = useCallback(
+    (id: string, title: string, lines: InfoLine[], onSaved: (ok: boolean) => void) => {
+      if (!dek) return;
+      const saves = pendingSaves.current;
+      const previous = saves.get(id);
+      window.clearTimeout(previous?.timer);
+      // 화면이 닫힌 뒤에도 전송할 수 있게 입력 즉시 암호화하고 네트워크 요청만 늦춘다.
+      const sealed = Promise.all(lines.map(async ({ value, ...line }) => ({
+        ...line,
+        value: await encryptValue(dek, value),
+      }))).catch(() => null);
+
+      const entry: PendingSave = {
+        title,
+        sealed,
+        write: previous?.write,
+        flush: () => {
+          if (entry.timer === undefined) return entry.write;
+          window.clearTimeout(entry.timer);
+          entry.timer = undefined;
+          const write = entry.write;
+          entry.write = Promise.all([write, sealed]).then(([, encryptedLines]) => {
+            if (!encryptedLines || pendingSaves.current !== saves) return false;
+            return update(id, { title, lines: encryptedLines });
+          }).catch(() => false);
+          void entry.write.then((ok) => {
+            if (pendingSaves.current !== saves || saves.get(id) !== entry) return;
+            saves.delete(id);
+            setFailedSaveId((failed) => ok ? (failed === id ? null : failed) : id);
+            onSaved(ok);
+          });
+          return entry.write;
+        },
+      };
+      entry.timer = window.setTimeout(entry.flush, 600);
+      saves.set(id, entry);
     },
-    [dek],
+    [dek, update],
   );
 
   return {
     items: visible,
     lockState,
-    error,
+    error: error ?? (failedSaveId ? '카드 변경사항을 저장하지 못했습니다.' : null),
     setup,
     unlock,
     lock,
@@ -236,7 +306,8 @@ export function usePersonalInfo(userId: string, context: Category) {
     update,
     remove,
     touch,
-    reveal,
-    sealLines,
+    readCard,
+    queueSave,
+    flushSaves,
   };
 }
