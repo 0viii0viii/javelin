@@ -12,7 +12,7 @@ import { useAlarms } from '../hooks/useAlarms';
 import { useZoom } from '../hooks/useZoom';
 import { useAutostart } from '../hooks/useAutostart';
 import { useNarrowScreen } from '../hooks/useNarrowScreen';
-import { isTauri } from '../lib/platform';
+import { isTauri, QUICK_TODO_ADDED_EVENT } from '../lib/platform';
 import type { Context, View } from '../lib/category';
 import { nextReminderAt } from '../lib/date';
 import { DaySection } from './DaySection';
@@ -88,7 +88,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     if (!isTauri) return;
     let disposed = false;
     let unlisten: (() => void) | undefined;
-    void listen('javelin.added', () => {
+    void listen(QUICK_TODO_ADDED_EVENT, () => {
       if (!disposed) void refetch();
     }).then((fn) => {
       if (disposed) fn();

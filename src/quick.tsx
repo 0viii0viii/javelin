@@ -7,6 +7,7 @@ import { addDays, localTodayStr } from './lib/date';
 import { CONTEXT_KEY, CONTEXT_LABEL, normalizeContext, type Context } from './lib/category';
 import { applyZoom, readZoom } from './hooks/useZoom';
 import { applyStoredTheme } from './lib/theme';
+import { QUICK_TODO_ADDED_EVENT } from './lib/platform';
 import './quick.css';
 
 type State = 'idle' | 'saving' | 'done' | 'error';
@@ -138,7 +139,7 @@ function QuickAdd() {
     }
 
     setState('done');
-    void emit('javelin.added'); // 메인 창이 듣고 새로고침
+    void emit(QUICK_TODO_ADDED_EVENT); // 메인 창이 듣고 새로고침
     setTimeout(dismiss, 450);
   }
 
