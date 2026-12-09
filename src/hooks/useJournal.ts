@@ -23,11 +23,17 @@ async function readCompleted(from: string, signal: AbortSignal, before?: string)
   for (;;) {
     const query = supabase.from('todos').select('*').eq('done', true).gte('completed_at', from);
     if (before) query.lt('completed_at', before);
-    // 같은 시각에 완료된 항목도 페이지 사이에서 순서가 바뀌지 않아야 한다.
+    const last = rows[rows.length - 1];
+    if (last?.completed_at) {
+      // 앞쪽 항목이 다른 창에서 완료 해제돼도 다음 페이지가 밀리지 않게 한다.
+      query.or(
+        `completed_at.gt.${last.completed_at},and(completed_at.eq.${last.completed_at},id.gt.${last.id})`,
+      );
+    }
     const { data } = await query
       .order('completed_at', { ascending: true })
       .order('id', { ascending: true })
-      .range(rows.length, rows.length + QUERY_PAGE_SIZE - 1)
+      .limit(QUERY_PAGE_SIZE)
       .abortSignal(signal)
       .throwOnError();
     rows.push(...(data as Todo[]));
