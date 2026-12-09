@@ -143,9 +143,9 @@ export function usePersonalInfo(userId: string, context: Category) {
    */
   const update = useCallback(
     async (id: string, patch: Partial<Pick<PersonalInfo, 'title' | 'lines' | 'pinned'>>) => {
-      let rollback: PersonalInfo[] = [];
+      let previous: PersonalInfo | undefined;
       setItems((prev) => {
-        rollback = prev;
+        previous = prev.find((card) => card.id === id);
         const next = prev.map((c) => (c.id === id ? { ...c, ...patch } : c));
         // 고정을 켜고 끌 때만 다시 정렬한다. 제목·값 편집에도 정렬하면 타이핑 중 목록이 튄다.
         return patch.pinned === undefined ? next : [...next].sort(byPinnedThenUsed);
@@ -156,8 +156,24 @@ export function usePersonalInfo(userId: string, context: Category) {
         .eq('id', id);
       if (error) {
         setError(error.message);
-        setItems(rollback);
+        setItems((current) => {
+          if (!previous) return current;
+          const before = previous;
+          // 한 카드의 저장 실패가 다른 카드의 편집이나 최근 복사 순서를 되돌리면 안 된다.
+          const next = current.map((card) => {
+            if (card.id !== id) return card;
+            return {
+              ...card,
+              title: card.title === patch.title ? before.title : card.title,
+              lines: card.lines === patch.lines ? before.lines : card.lines,
+              pinned: card.pinned === patch.pinned ? before.pinned : card.pinned,
+            };
+          });
+          return patch.pinned === undefined ? next : next.sort(byPinnedThenUsed);
+        });
+        return false;
       }
+      return true;
     },
     [],
   );

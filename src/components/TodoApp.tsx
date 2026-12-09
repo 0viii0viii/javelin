@@ -271,7 +271,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       {view === 'calendar' ? (
         <CalendarView userId={user.id} context={context} />
       ) : view === 'personal' ? (
-        <PersonalInfoView {...personal} />
+        <PersonalInfoView key={user.id} scope={context} {...personal} />
       ) : (
       <div className="flex flex-col">
         <div ref={sentinelRef} className="h-px" />

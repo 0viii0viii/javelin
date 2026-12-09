@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { usePersonalInfo } from '../hooks/usePersonalInfo';
 import type { InfoLine, PersonalInfo } from '../lib/types';
 
@@ -26,11 +26,34 @@ function looksSecret(label: string): boolean {
  * '앱 켠 뒤 한 번'이 아니라 '탭 열 때마다'가 돼버린다.
  */
 export function PersonalInfoView({
-  items,
+  scope,
   lockState,
   error,
   setup,
   unlock,
+  ...cards
+}: ReturnType<typeof usePersonalInfo> & { scope: PersonalInfo['category'] }) {
+  if (lockState === 'loading') return null;
+  if (lockState === 'empty') return <LockForm mode="setup" onSubmit={setup} error={error} />;
+  if (lockState === 'locked') return <LockForm mode="unlock" onSubmit={unlock} error={error} />;
+
+  return <OpenCards {...cards} scope={scope} error={error} />;
+}
+
+type OpenCardsProps = Omit<ReturnType<typeof usePersonalInfo>, 'lockState' | 'setup' | 'unlock'> & {
+  scope: PersonalInfo['category'];
+};
+
+interface PendingSave {
+  draft: Draft;
+  timer?: number;
+  write?: Promise<boolean>;
+}
+
+function OpenCards({
+  scope,
+  items,
+  error,
   lock,
   add,
   update,
@@ -38,14 +61,14 @@ export function PersonalInfoView({
   touch,
   reveal,
   sealLines,
-}: ReturnType<typeof usePersonalInfo>) {
+}: OpenCardsProps) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [shown, setShown] = useState<Set<string>>(new Set());
-  const [copied, setCopied] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const saveTimer = useRef<number | undefined>(undefined);
+  const pendingSaves = useRef(new Map<string, PendingSave>());
+  const selectionRequest = useRef(0);
+  const list = useRef<HTMLElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const returnTo = useRef<string | null>(null);
 
   // 제목과 라벨로만 찾는다. 값은 암호화돼 있어 애초에 찾을 수단이 없다.
   const visible = useMemo(() => {
@@ -58,74 +81,61 @@ export function PersonalInfoView({
 
   const selected = items.find((c) => c.id === selectedId) ?? null;
 
-  // 카드를 고르면 비밀 값을 풀어 편집용 사본을 만든다
-  useEffect(() => {
-    if (!selected) {
-      setDraft(null);
-      return;
-    }
-    let alive = true;
-    void (async () => {
-      // 필드를 하나씩 적어 옛 키(secret)를 떨궈낸다 — 그대로 펼치면 죽은 키가 계속 따라다닌다
-      const lines = await Promise.all(
-        selected.lines.map(async (l) => ({
-          id: l.id,
-          label: l.label,
-          value: (await reveal(l)) ?? '',
-          masked: l.masked ?? false,
-        })),
-      );
-      if (alive) {
-        setDraft({ id: selected.id, title: selected.title, lines });
-        setShown(new Set());
-      }
-    })();
+  useLayoutEffect(() => {
+    selectionRequest.current++;
+    setSelectedId(null);
+  }, [scope]);
+
+  useLayoutEffect(() => {
+    const saves = pendingSaves.current;
     return () => {
-      alive = false;
+      selectionRequest.current++;
+      for (const save of saves.values()) window.clearTimeout(save.timer);
+      saves.clear();
     };
-    // selected.id 로만 다시 만든다 — items 가 갱신될 때마다 풀면 편집 중 커서가 튄다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useLayoutEffect(() => {
+    if (selectedId !== null || returnTo.current === null) return;
+    const origin = document.getElementById(`personal-card-${returnTo.current}`);
+    returnTo.current = null;
+    (origin && list.current?.contains(origin) ? origin : search.current)?.focus();
   }, [selectedId]);
 
-  /** 편집은 전부 여기로 모인다. 타이핑이 멈추면 잠가서 한 행으로 저장한다. */
-  const edit = useCallback(
-    (next: Draft) => {
-      setDraft(next);
-      setSaved(false);
-      window.clearTimeout(saveTimer.current);
-      saveTimer.current = window.setTimeout(() => {
-        void (async () => {
-          const sealed = await sealLines(next.lines);
-          if (!sealed) return; // 잠긴 사이에 저장하려 하면 그냥 넘긴다
-          await update(next.id, { title: next.title, lines: sealed });
-          setSaved(true);
-        })();
-      }, 600);
-    },
-    [sealLines, update],
-  );
+  // 카드마다 저장을 기다려야 다른 카드에서 입력을 시작해도 앞선 편집이 유지된다.
+  function queueSave(next: Draft, onSaved: (ok: boolean) => void) {
+    const saves = pendingSaves.current;
+    const entry = saves.get(next.id) ?? { draft: next };
+    entry.draft = next;
+    saves.set(next.id, entry);
+    window.clearTimeout(entry.timer);
+    entry.timer = window.setTimeout(async () => {
+      const isLatest = () => saves.get(next.id) === entry && entry.draft === next;
+      try {
+        const sealed = await sealLines(next.lines);
+        await entry.write?.catch(() => false);
+        if (!sealed || !isLatest()) return;
+        entry.write = update(next.id, { title: next.title, lines: sealed });
+        const ok = await entry.write;
+        if (isLatest()) onSaved(ok);
+      } catch {
+        if (isLatest()) onSaved(false);
+      } finally {
+        if (isLatest()) saves.delete(next.id);
+      }
+    }, 600);
+  }
 
-  useEffect(() => () => window.clearTimeout(saveTimer.current), []);
-
-  async function copy(line: InfoLine) {
-    try {
-      await navigator.clipboard.writeText(line.value);
-      setCopied(line.id);
-      window.setTimeout(() => setCopied(null), 1300);
-      if (draft) void touch(draft.id);
-    } catch {
-      setCopied(null);
-    }
+  function selectCard(id: string | null) {
+    selectionRequest.current++;
+    setSelectedId(id);
   }
 
   async function handleAdd() {
+    const request = ++selectionRequest.current;
     const card = await add('제목 없음');
-    if (card) setSelectedId(card.id);
+    if (card && selectionRequest.current === request) selectCard(card.id);
   }
-
-  if (lockState === 'loading') return null;
-  if (lockState === 'empty') return <LockForm mode="setup" onSubmit={setup} error={error} />;
-  if (lockState === 'locked') return <LockForm mode="unlock" onSubmit={unlock} error={error} />;
 
   return (
     <div className="flex flex-col">
@@ -139,6 +149,7 @@ export function PersonalInfoView({
           <path d="m20 20-3.5-3.5" />
         </svg>
         <input
+          ref={search}
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -160,11 +171,7 @@ export function PersonalInfoView({
         */}
         <button
           type="button"
-          onClick={() => {
-            // 고른 카드의 평문이 draft 에 남아 있다 — 잠그면서 같이 버린다
-            setSelectedId(null);
-            lock();
-          }}
+          onClick={lock}
           className="shrink-0 border border-input px-2 py-0.5 text-2xs text-muted-foreground hover:border-foreground hover:text-foreground"
         >
           잠그기
@@ -174,6 +181,7 @@ export function PersonalInfoView({
       <div className="grid grid-cols-4">
         {/* 목록 — 제목만. 카드가 몇 장이든 이 칸의 모양이 변하지 않는 게 이 배치의 이유다 */}
         <nav
+          ref={list}
           className={`col-span-4 border-border sm:col-span-1 sm:border-r ${
             selected ? 'hidden sm:block' : ''
           }`}
@@ -187,9 +195,10 @@ export function PersonalInfoView({
           {visible.map((c) => (
             <button
               key={c.id}
+              id={`personal-card-${c.id}`}
               type="button"
               aria-current={c.id === selectedId}
-              onClick={() => setSelectedId(c.id)}
+              onClick={() => selectCard(c.id)}
               className={`block w-full truncate border-b border-border px-1 py-2 text-left text-sm ${
                 c.id === selectedId ? 'bg-muted font-medium text-foreground' : 'text-sub hover:text-foreground'
               }`}
@@ -201,24 +210,27 @@ export function PersonalInfoView({
 
         {/* 상세 — 긴 값이 잘리지 않도록 넓은 쪽을 준다 */}
         <section className={`col-span-4 sm:col-span-3 ${selected ? '' : 'hidden sm:block'}`}>
-          {!draft ? (
+          {!selected ? (
             <p className="px-4 py-6 text-sm text-faint">왼쪽에서 카드를 고르세요.</p>
           ) : (
-            <CardEditor
-              draft={draft}
+            <CardDetail
+              key={selected.id}
               card={selected}
-              shown={shown}
-              copied={copied}
-              saved={saved}
-              onEdit={edit}
-              onShow={setShown}
-              onCopy={copy}
-              onBack={() => setSelectedId(null)}
-              onPin={() => selected && void update(selected.id, { pinned: !selected.pinned })}
+              pendingDraft={pendingSaves.current.get(selected.id)?.draft}
+              reveal={reveal}
+              touch={touch}
+              onSave={queueSave}
+              onBack={() => {
+                returnTo.current = selected.id;
+                selectCard(null);
+              }}
+              onPin={() => void update(selected.id, { pinned: !selected.pinned })}
               onDelete={() => {
-                if (!selected) return;
+                window.clearTimeout(pendingSaves.current.get(selected.id)?.timer);
+                pendingSaves.current.delete(selected.id);
                 void remove(selected.id);
-                setSelectedId(null);
+                returnTo.current = selected.id;
+                selectCard(null);
               }}
             />
           )}
@@ -228,49 +240,112 @@ export function PersonalInfoView({
   );
 }
 
-interface EditorProps {
-  draft: Draft;
-  card: PersonalInfo | null;
-  shown: Set<string>;
-  copied: string | null;
-  saved: boolean;
-  onEdit: (next: Draft) => void;
-  onShow: (next: Set<string>) => void;
-  onCopy: (line: InfoLine) => void;
+interface DetailProps {
+  card: PersonalInfo;
+  pendingDraft?: Draft;
+  reveal: OpenCardsProps['reveal'];
+  touch: OpenCardsProps['touch'];
+  onSave: (next: Draft, onSaved: (ok: boolean) => void) => void;
   onBack: () => void;
   onPin: () => void;
   onDelete: () => void;
 }
 
-function CardEditor({
-  draft,
+function CardDetail({
   card,
-  shown,
-  copied,
-  saved,
-  onEdit,
-  onShow,
-  onCopy,
+  pendingDraft,
+  reveal,
+  touch,
+  onSave,
   onBack,
   onPin,
   onDelete,
-}: EditorProps) {
-  function setLine(id: string, patch: Partial<InfoLine>) {
-    onEdit({ ...draft, lines: draft.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
+}: DetailProps) {
+  const [draft, setDraft] = useState<Draft | null>(pendingDraft ?? null);
+  const [readFailed, setReadFailed] = useState(false);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [saveResult, setSaveResult] = useState<{ draft: Draft; ok: boolean } | null>(null);
+  const [feedback, setFeedback] = useState<{ message: string } | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const titleInput = useRef<HTMLInputElement>(null);
+  const copyRequest = useRef<{ lineId: string } | null>(null);
+  const copyTimer = useRef<number | undefined>(undefined);
+  const [source] = useState(() => ({ card, pendingDraft }));
+
+  useLayoutEffect(() => {
+    // 카드를 고른 사용자가 복호화를 기다리지 않고 상세에서 탐색을 시작할 수 있다.
+    heading.current?.focus();
+    return () => {
+      copyRequest.current = null;
+      window.clearTimeout(copyTimer.current);
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (editingTitle) titleInput.current?.focus();
+  }, [editingTitle]);
+
+  // 선택 하나의 스냅샷을 쓴다. 복사·고정·저장으로 목록이 갱신돼도 입력을 덮지 않는다.
+  useEffect(() => {
+    if (source.pendingDraft) return;
+    let active = true;
+    const { id, title, lines } = source.card;
+    void Promise.all(
+      lines.map(async (line) => ({
+        id: line.id,
+        label: line.label,
+        value: (await reveal(line)) ?? '',
+        masked: line.masked ?? false,
+      })),
+    ).then(
+      (lines) => {
+        if (active) setDraft({ id, title, lines });
+      },
+      () => {
+        if (active) setReadFailed(true);
+      },
+    );
+    return () => { active = false; };
+  }, [source, reveal]);
+
+  function edit(next: Draft) {
+    setDraft(next);
+    onSave(next, (ok) => setSaveResult({ draft: next, ok }));
   }
 
-  /**
-   * 가려진 값은 **포커스가 가면 열리고 벗어나면 다시 가려진다.**
-   *
-   * 따로 '보기' 버튼을 두지 않는 이유: 버튼이 둘이면 사용자가 두 가지 개념(저장 방식과
-   * 지금 보이는지)을 구분해야 하는데, 실제로는 하나로 느낀다. 눌러서 보고 벗어나면
-   * 닫히는 쪽이 아무 설명 없이도 통한다 — 값을 적는 동안 안 가려지는 것도 덤으로 해결된다.
-   */
-  function setShownFor(id: string, on: boolean) {
-    const next = new Set(shown);
-    if (on) next.add(id);
-    else next.delete(id);
-    onShow(next);
+  function setLine(id: string, patch: Partial<InfoLine>) {
+    if (!draft) return;
+    edit({ ...draft, lines: draft.lines.map((line) => (line.id === id ? { ...line, ...patch } : line)) });
+  }
+
+  async function copy(line: InfoLine) {
+    const request = { lineId: line.id };
+    copyRequest.current = request;
+    window.clearTimeout(copyTimer.current);
+    setFeedback(null);
+    let success = false;
+    try {
+      await navigator.clipboard.writeText(line.value);
+      success = true;
+    } catch {
+      // 클립보드 권한 오류에도 값이나 예외 메시지는 화면에 내보내지 않는다.
+    }
+    if (copyRequest.current !== request) return;
+    setFeedback({ message: success ? '복사됨' : '복사하지 못했습니다.' });
+    copyTimer.current = window.setTimeout(() => {
+      if (copyRequest.current === request) setFeedback(null);
+    }, 1300);
+    if (success) void touch(card.id);
+  }
+
+  function deleteLine(lineId: string) {
+    if (!draft) return;
+    if (copyRequest.current?.lineId === lineId) {
+      copyRequest.current = null;
+      window.clearTimeout(copyTimer.current);
+      setFeedback(null);
+    }
+    edit({ ...draft, lines: draft.lines.filter((line) => line.id !== lineId) });
   }
 
   return (
@@ -286,19 +361,47 @@ function CardEditor({
             <path d="M15 18l-6-6 6-6" />
           </svg>
         </button>
-        <input
-          type="text"
-          value={draft.title}
-          onChange={(e) => onEdit({ ...draft, title: e.target.value })}
-          placeholder="제목"
-          aria-label="카드 제목"
-          className="min-w-0 flex-1 bg-transparent text-md font-semibold text-foreground outline-none placeholder:text-faint"
-        />
+        <h2
+          ref={heading}
+          tabIndex={-1}
+          aria-label={(draft?.title ?? card.title) || '제목 없음'}
+          className="min-w-0 flex-1 text-md font-semibold text-foreground focus-visible:outline-1"
+        >
+          {editingTitle && draft ? (
+            <input
+              ref={titleInput}
+              type="text"
+              value={draft.title}
+              onChange={(e) => edit({ ...draft, title: e.target.value })}
+              onBlur={() => setEditingTitle(false)}
+              onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                if (e.key === 'Enter' || e.key === 'Escape') heading.current?.focus();
+              }}
+              placeholder="제목"
+              aria-label="카드 제목"
+              className="w-full bg-transparent placeholder:text-faint"
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setEditingTitle(true)}
+              disabled={!draft}
+              className="block max-w-full truncate text-left enabled:cursor-text enabled:hover:underline"
+            >
+              {(draft?.title ?? card.title) || '제목 없음'}
+              <span className="sr-only"> 제목 편집</span>
+            </button>
+          )}
+        </h2>
+        <span role="status" className="shrink-0 text-2xs text-muted-foreground">
+          {feedback && <span>{feedback.message}</span>}
+        </span>
         <button
           type="button"
           onClick={onPin}
-          aria-label={card?.pinned ? '고정 해제' : '위에 고정'}
-          className={`p-1 ${card?.pinned ? 'text-foreground' : 'text-control hover:text-foreground'}`}
+          aria-label={card.pinned ? '고정 해제' : '위에 고정'}
+          className={`p-1 ${card.pinned ? 'text-foreground' : 'text-control hover:text-foreground'}`}
         >
           {/* 4각 별(sparkle)은 이제 AI 버튼 기호로 읽혀서 압정으로 바꿨다 */}
           <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -318,10 +421,13 @@ function CardEditor({
         </button>
       </div>
 
-      <div className="flex flex-col">
-        {draft.lines.map((line) => {
-          const hidden = line.masked && !shown.has(line.id);
-          return (
+      {!draft ? (
+        <p role="status" className="py-3 text-sm text-faint">
+          {readFailed ? '카드를 열지 못했습니다.' : '카드 여는 중…'}
+        </p>
+      ) : (
+        <div className="flex flex-col">
+          {draft.lines.map((line) => (
             <div key={line.id} className="flex items-center gap-2 border-t border-border py-2.5">
               {/*
                 라벨과 값을 위아래로 쌓는다. 나란히 두면 한 줄을 둘이 나눠 갖게 되어
@@ -342,30 +448,13 @@ function CardEditor({
                   aria-label="라벨"
                   className="w-full bg-transparent text-sm leading-tight text-muted-foreground outline-none placeholder:text-faint"
                 />
-                <input
-                  type="text"
-                  value={hidden ? MASK : line.value}
-                  readOnly={hidden}
-                  onFocus={() => setShownFor(line.id, true)}
-                  onBlur={() => setShownFor(line.id, false)}
-                  onChange={(e) => setLine(line.id, { value: e.target.value })}
-                  placeholder="값"
-                  aria-label={line.masked ? '값 (가려짐, 누르면 보입니다)' : '값'}
-                  title={hidden ? '눌러서 보기' : undefined}
-                  className={`w-full bg-transparent font-mono text-md leading-tight text-foreground outline-none placeholder:text-faint ${
-                    hidden ? 'cursor-pointer' : ''
-                  }`}
-                />
+                <LineValue key={String(line.masked)} line={line} onEdit={(value) => setLine(line.id, { value })} />
               </div>
-              {copied === line.id && <span className="shrink-0 text-2xs text-muted-foreground">복사됨</span>}
-              {/*
-                이 버튼은 **화면에서 가릴지**만 정한다. 저장은 어느 쪽이든 암호화된다.
-                아이콘은 지시가 아니라 현재 상태다 — 뜬 눈이면 지금 보이는 값, 감은 눈이면 가려진 값.
-              */}
+              {/* 기본 가림은 다음에 카드를 열 때도 적용된다. */}
               <button
                 type="button"
                 onClick={() => setLine(line.id, { masked: !line.masked })}
-                aria-label={line.masked ? '가림 해제' : '가리기'}
+                aria-label="기본 가림"
                 aria-pressed={line.masked}
                 className={`shrink-0 p-1 ${line.masked ? 'text-foreground' : 'text-control hover:text-foreground'}`}
               >
@@ -380,44 +469,103 @@ function CardEditor({
                     <path d="M1.5 12S5 5.5 12 5.5 22.5 12 22.5 12 19 18.5 12 18.5 1.5 12 1.5 12z" />
                     <circle cx="12" cy="12" r="2.6" />
                   </svg>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={() => onCopy(line)}
-                aria-label="복사"
-                className="shrink-0 p-1 text-control hover:text-foreground"
-              >
-                <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.7">
-                  <rect x="9" y="9" width="12" height="12" />
-                  <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
-                </svg>
-              </button>
-              <button
-                type="button"
-                onClick={() => onEdit({ ...draft, lines: draft.lines.filter((l) => l.id !== line.id) })}
-                aria-label="줄 삭제"
-                className="shrink-0 p-1 text-control-sub hover:text-destructive"
-              >
-                <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-                  <path d="M6 6l12 12M18 6L6 18" />
-                </svg>
-              </button>
-            </div>
-          );
-        })}
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => void copy(line)}
+              aria-label={line.label ? `${line.label} 복사` : '값 복사'}
+              className="shrink-0 p-1 text-control hover:text-foreground"
+            >
+              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="1.7">
+                <rect x="9" y="9" width="12" height="12" />
+                <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => deleteLine(line.id)}
+              aria-label="줄 삭제"
+              className="shrink-0 p-1 text-control-sub hover:text-destructive"
+            >
+              <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
+          ))}
 
-        <div className="flex items-center gap-3 border-t border-border pt-2">
-          <button
-            type="button"
-            onClick={() => onEdit({ ...draft, lines: [...draft.lines, newLine()] })}
-            className="text-xs text-muted-foreground hover:text-foreground"
-          >
-            + 줄 추가
-          </button>
-          <span className="ml-auto text-2xs text-faint">{saved ? '저장됨' : ''}</span>
+          <div className="flex items-center gap-3 border-t border-border pt-2">
+            <button
+              type="button"
+              onClick={() => edit({ ...draft, lines: [...draft.lines, newLine()] })}
+              className="text-xs text-muted-foreground hover:text-foreground"
+            >
+              + 줄 추가
+            </button>
+            <span className="ml-auto text-2xs text-faint">
+              {saveResult?.draft === draft && (saveResult.ok ? '저장됨' : '저장하지 못했습니다.')}
+            </span>
+          </div>
         </div>
-      </div>
+      )}
+    </div>
+  );
+}
+
+function LineValue({ line, onEdit }: { line: InfoLine; onEdit: (value: string) => void }) {
+  const [shown, setShown] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const revealButton = useRef<HTMLButtonElement>(null);
+  const hidden = line.masked && !shown;
+
+  useLayoutEffect(() => {
+    if (shown) input.current?.focus();
+  }, [shown]);
+
+  return (
+    <div
+      className="flex items-center gap-2"
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setShown(false);
+      }}
+      onKeyDown={(e) => {
+        if (shown && e.key === 'Escape' && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+          revealButton.current?.focus();
+          setShown(false);
+        }
+      }}
+    >
+      {hidden ? (
+        <span className="min-w-0 flex-1 font-mono text-md leading-tight text-foreground">
+          <span aria-hidden="true">{MASK}</span>
+          <span className="sr-only">가려진 값</span>
+        </span>
+      ) : (
+        <input
+          ref={input}
+          type="text"
+          value={line.value}
+          onChange={(e) => onEdit(e.target.value)}
+          placeholder="값"
+          aria-label="값"
+          className="min-w-0 flex-1 bg-transparent font-mono text-md leading-tight text-foreground placeholder:text-faint"
+        />
+      )}
+      {line.masked && (
+        <button
+          ref={revealButton}
+          type="button"
+          onClick={() => {
+            if (shown) revealButton.current?.focus();
+            setShown(!shown);
+          }}
+          aria-label={shown ? '값 숨기기' : '값 보기 및 편집'}
+          className="shrink-0 text-xs text-muted-foreground hover:text-foreground"
+        >
+          {shown ? '숨기기' : '보기·편집'}
+        </button>
+      )}
     </div>
   );
 }
