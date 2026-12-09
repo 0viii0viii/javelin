@@ -222,7 +222,12 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
   }
 
   return (
-    <section ref={ref}>
+    <section
+      ref={ref}
+      className={isToday
+        ? 'min-h-[calc(100dvh-var(--journal-header-height,0px)-var(--sab)-4rem)] sm:min-h-[calc(100dvh-var(--journal-header-height,0px)-var(--sab))]'
+        : undefined}
+    >
       <header
         className={
           isToday

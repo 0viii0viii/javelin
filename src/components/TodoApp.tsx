@@ -33,6 +33,9 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     days,
     loading,
     error,
+    hasMoreHistory,
+    loadingHistory,
+    historyError,
     todayStr,
     refetch,
     loadMore,
@@ -66,14 +69,13 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
    * 문서 스크롤을 쓰던 시절, 모바일 브라우저가 스크롤 상태에 따라 툴바를 접었다 폈다 하며
    * 웹뷰 높이가 변해 하단 탭바가 화면에서 오르내렸다 — 뷰만 바꿔도 스크롤 위치가 달라져
    * 바가 움직였다. 내부 컨테이너는 문서를 안 움직이므로 툴바가 고정된다.
-   * 아래 스크롤 로직 4곳은 전부 이 ref 기준이다 — 문서 기준(window/documentElement)으로
-   * 되돌리면 넷이 조용히 죽는다 (docs/ui-invariants.md 1번).
+   * 과거 조회 감지와 위치 보정도 이 요소를 기준으로 한다 (docs/ui-invariants.md 1번).
    */
   const scrollRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const didInit = useRef(false);
-  const loadingMore = useRef(false);
-  const prevHeight = useRef(0);
+  const lastJournal = useRef<{ context: typeof context; today: string; firstDay: string } | null>(null);
+  const firstDay = days[0]?.dateStr;
 
   // 동기화: 창이 앞으로 나오면 다시 읽는다 (웹 이벤트 + Tauri 네이티브 포커스)
   useWindowFocus(() => void refetch());
@@ -88,51 +90,55 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     return () => unlisten?.();
   }, [refetch]);
 
-  // 무한 스크롤: 맨 위 sentinel 이 보이면 과거 더 로드 (위로 스크롤)
   useEffect(() => {
+    if (loading || view !== 'todos' || !hasMoreHistory || loadingHistory || historyError) return;
+    const root = scrollRef.current;
     const el = sentinelRef.current;
-    if (!el) return;
+    if (!root || !el) return;
     const obs = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && didInit.current && !loadingMore.current) {
-          loadingMore.current = true;
-          prevHeight.current = scrollRef.current?.scrollHeight ?? 0;
-          loadMore();
-        }
+        if (el.isConnected && entries.some((entry) => entry.isIntersecting)) void loadMore();
       },
-      { rootMargin: '300px' },
+      { root, rootMargin: '300px 0px 0px' },
     );
     obs.observe(el);
     return () => obs.disconnect();
-  }, [loadMore]);
+  }, [view, loading, hasMoreHistory, loadingHistory, historyError, loadMore]);
 
-  // 최초 로드 후 '오늘' 페이지 맨 위(날짜)로 정렬 — 페인트 전에 처리해 과거가 스치지 않게
   useLayoutEffect(() => {
-    if (!didInit.current && !loading && days.length) {
-      const el = dayRefs.current.get(todayStr);
-      const sc = scrollRef.current;
-      if (el) el.scrollIntoView({ block: 'start' });
-      else if (sc) sc.scrollTop = sc.scrollHeight;
-      didInit.current = true;
-    }
-  }, [loading, days, todayStr]);
-
-  // 위로 과거를 더 불러오면 늘어난 높이만큼 보정해 스크롤 위치 유지
-  useLayoutEffect(() => {
-    const sc = scrollRef.current;
-    if (loadingMore.current && sc) {
-      const diff = sc.scrollHeight - prevHeight.current;
-      if (diff > 0) sc.scrollTop += diff;
-      loadingMore.current = false;
-    }
-  }, [days]);
-
-  // 공간·뷰 전환 시 '오늘' 섹션을 맨 위로
-  useEffect(() => {
     if (loading) return;
-    const el = dayRefs.current.get(todayStr);
-    if (el) el.scrollIntoView({ block: 'start' });
-  }, [context, view, loading, todayStr]);
+    const sc = scrollRef.current;
+    const header = headerRef.current;
+    if (!sc || !header) return;
+    // 헤더 아래에 오늘이 정렬되려면 항목이 적어도 한 화면만큼 스크롤할 수 있어야 한다.
+    const measure = () => sc.style.setProperty('--journal-header-height', `${header.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [loading]);
+
+  useLayoutEffect(() => {
+    if (loading || view !== 'todos' || !firstDay) {
+      lastJournal.current = null;
+      return;
+    }
+    const sc = scrollRef.current;
+    const header = headerRef.current;
+    const marker = sentinelRef.current;
+    if (!sc || !header || !marker) return;
+
+    const previous = lastJournal.current;
+    if (!previous || previous.context !== context || previous.today !== todayStr) {
+      const today = dayRefs.current.get(todayStr);
+      if (today) sc.scrollTop += today.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+    } else if (firstDay < previous.firstDay) {
+      const anchor = dayRefs.current.get(previous.firstDay);
+      // 이전 첫 날짜 앞에 붙은 높이만 더한다. 응답을 기다리는 동안의 스크롤도 그대로 반영된다.
+      if (anchor) sc.scrollTop += anchor.getBoundingClientRect().top - marker.getBoundingClientRect().bottom;
+    }
+    lastJournal.current = { context, today: todayStr, firstDay };
+  }, [context, view, loading, todayStr, firstDay]);
 
   // 공간별 필터: 날짜 섹션은 그대로 두고 항목만 현재 공간(업무/일상)으로 거른다.
   const visibleDays = useMemo(
@@ -188,6 +194,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     <div
       ref={scrollRef}
       className="relative h-dvh overflow-y-auto overscroll-contain bg-background font-sans text-foreground"
+      style={view === 'todos' ? { overflowAnchor: 'none' } : undefined}
     >
       <SideNav
         context={context}
@@ -213,7 +220,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       {/* 노치·다이나믹 아일랜드는 sticky top-0 요소를 그대로 덮는다 — 감싸는 쪽에 여백을 줘도
           스크롤하면 다시 0 에 붙으므로, 붙는 요소 자체가 --sat 를 안고 있어야 한다.
           업데이트 배너까지 한 덩어리로 묶는 이유도 같다 — 따로 두면 배너가 아일랜드 밑에 깔린다. */}
-      <div className="sticky top-0 z-20 bg-background pt-[var(--sat)]">
+      <div ref={headerRef} className="sticky top-0 z-20 bg-background pt-[var(--sat)]">
         {/* 타이틀바를 없앤 창에서 본문 쪽 상단을 비워 LNB 의 신호등 자리와 눈높이를 맞춘다.
             여기도 창을 끌 수 있어야 한다. 웹·Windows 에서는 --titlebar 가 0 이다. */}
         <div data-tauri-drag-region className="h-[var(--titlebar)]" />
@@ -274,6 +281,17 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
         <PersonalInfoView {...personal} />
       ) : (
       <div className="flex flex-col">
+        <div className="flex h-8 items-center gap-2 text-xs text-muted-foreground">
+          {loadingHistory && <span role="status">과거 기록 불러오는 중…</span>}
+          {historyError && (
+            <>
+              <span role="status">과거 기록을 불러오지 못했어요.</span>
+              <button type="button" className="text-foreground underline" onClick={() => void loadMore()}>
+                다시 시도
+              </button>
+            </>
+          )}
+        </div>
         <div ref={sentinelRef} className="h-px" />
         {visibleDays.map((section) => (
             <DaySection
