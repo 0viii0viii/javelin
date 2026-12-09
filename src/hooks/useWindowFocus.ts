@@ -24,18 +24,22 @@ export function useWindowFocus(onFocus: () => void, enabled = true) {
     window.addEventListener('focus', fire);
     document.addEventListener('visibilitychange', onVisible);
 
+    let disposed = false;
     let unlisten: (() => void) | undefined;
     if (isTauri)
       getCurrentWindow()
         .onFocusChanged(({ payload: focused }) => {
-          if (focused) fire();
+          if (focused && !disposed) fire();
         })
         .then((fn) => {
-          unlisten = fn;
+          // StrictMode 에서 등록이 정리보다 늦게 끝나도 리스너를 남기지 않는다.
+          if (disposed) fn();
+          else unlisten = fn;
         })
         .catch(() => {});
 
     return () => {
+      disposed = true;
       window.removeEventListener('focus', fire);
       document.removeEventListener('visibilitychange', onVisible);
       unlisten?.();

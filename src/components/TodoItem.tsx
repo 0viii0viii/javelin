@@ -112,7 +112,9 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
   return (
     <li
       ref={ref}
-      className="group flex flex-wrap items-start gap-2.5 border-b border-border py-2.5"
+      id={editable ? `todo-${todo.id}` : undefined}
+      tabIndex={editable ? -1 : undefined}
+      className="group flex flex-wrap items-start gap-2.5 border-b border-border py-2.5 focus-visible:outline-1 focus-visible:outline-ring"
       style={{ '--i': index, ...style } as CSSProperties}
     >
       {dragHandle}

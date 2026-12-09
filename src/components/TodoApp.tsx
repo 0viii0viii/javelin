@@ -7,7 +7,6 @@ import { useWorkspace } from '../hooks/useWorkspace';
 import { useTrayMenu } from '../hooks/useTrayMenu';
 import { useReminders } from '../hooks/useReminders';
 import { usePersonalInfo } from '../hooks/usePersonalInfo';
-import { useWindowFocus } from '../hooks/useWindowFocus';
 import { openQuickWindow, useHotkey } from '../hooks/useHotkey';
 import { useAlarms } from '../hooks/useAlarms';
 import { useZoom } from '../hooks/useZoom';
@@ -74,9 +73,6 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const didInit = useRef(false);
   const loadingMore = useRef(false);
   const prevHeight = useRef(0);
-
-  // 동기화: 창이 앞으로 나오면 다시 읽는다 (웹 이벤트 + Tauri 네이티브 포커스)
-  useWindowFocus(() => void refetch());
 
   // 빠른 추가 창에서 항목이 들어오면 바로 반영
   useEffect(() => {
@@ -277,7 +273,8 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
         <div ref={sentinelRef} className="h-px" />
         {visibleDays.map((section) => (
             <DaySection
-              key={section.dateStr}
+              // 자정에 오늘의 날짜가 바뀌어도 펼친 마감 목록과 편집기를 유지한다.
+              key={section.dateStr === todayStr ? 'today' : section.dateStr}
               ref={(el) => {
                 if (el) dayRefs.current.set(section.dateStr, el);
                 else dayRefs.current.delete(section.dateStr);

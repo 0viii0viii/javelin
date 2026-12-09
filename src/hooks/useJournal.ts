@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { addDays, dateToStr, dayStartISO, localTodayStr, nextOccurrence } from '../lib/date';
+import { addDays, dateToStr, dayStartISO, localTodayStr, nextOccurrence, strToDate } from '../lib/date';
 import { resetChecklist } from '../lib/html';
 import type { Category, RepeatRule, Todo, TodoView } from '../lib/types';
+import { useWindowFocus } from './useWindowFocus';
 
 export interface DaySection {
   dateStr: string;
@@ -24,12 +25,28 @@ function completedLocalDate(iso: string): string {
  * - 과거로 무한 스크롤(loadMore)하며 완료분을 더 불러온다.
  */
 export function useJournal(userId: string | undefined) {
-  const todayStr = localTodayStr();
+  const [todayStr, setTodayStr] = useState(localTodayStr);
   const [incomplete, setIncomplete] = useState<Todo[]>([]);
   const [completed, setCompleted] = useState<Todo[]>([]);
   const [fromDate, setFromDate] = useState(() => addDays(todayStr, -INITIAL_PAST_DAYS));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const midnightTimer = useRef<number | undefined>(undefined);
+
+  const syncLocalDay = useCallback(function syncLocalDay() {
+    window.clearTimeout(midnightTimer.current);
+    const now = new Date();
+    const today = localTodayStr(now);
+    setTodayStr(today);
+    // 일광 절약 시간으로 하루 길이가 달라도 다음 로컬 자정에 갱신한다.
+    const midnight = strToDate(addDays(today, 1));
+    midnightTimer.current = window.setTimeout(syncLocalDay, midnight.getTime() - now.getTime());
+  }, []);
+
+  useEffect(() => {
+    syncLocalDay();
+    return () => window.clearTimeout(midnightTimer.current);
+  }, [syncLocalDay]);
 
   const load = useCallback(async () => {
     if (!userId) return;
@@ -59,6 +76,12 @@ export function useJournal(userId: string | undefined) {
     setCompleted(comp.data as Todo[]);
     setLoading(false);
   }, [userId, fromDate]);
+
+  useWindowFocus(() => {
+    // 절전이나 백그라운드에서 자정 타이머가 늦어져도 복귀하면 바로 날짜를 맞춘다.
+    syncLocalDay();
+    void load();
+  });
 
   useEffect(() => {
     if (!userId) {
