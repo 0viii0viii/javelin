@@ -118,20 +118,23 @@ export function useJournal(userId: string | undefined) {
   const add = useCallback(
     async (category: Category, afterId?: string): Promise<string | undefined> => {
       if (!userId) return;
-      const idx = afterId ? incomplete.findIndex((t) => t.id === afterId) : -1;
+      setError(null);
+      // 두 공간에서 동시에 추가해도 서로의 순서를 밀지 않는다.
+      const items = incomplete.filter((t) => t.category === category);
+      const idx = afterId ? items.findIndex((t) => t.id === afterId) : -1;
       const nextOrder =
         idx === -1
-          ? incomplete.reduce((m, t) => Math.max(m, t.sort_order + 1), 0)
-          : incomplete[idx].sort_order + 1;
+          ? items.reduce((m, t) => Math.max(m, t.sort_order + 1), 0)
+          : items[idx].sort_order + 1;
 
-      // 중간에 끼우는 경우에만 뒤쪽을 민다
-      if (idx !== -1) {
+      const shiftedOrders = new Map(
+        (idx === -1 ? [] : items.slice(idx + 1)).map((t) => [t.id, t.sort_order + 1]),
+      );
+      if (shiftedOrders.size > 0) {
         const shifted = await Promise.all(
-          incomplete
-            .slice(idx + 1)
-            .map((t) =>
-              supabase.from('todos').update({ sort_order: t.sort_order + 1 }).eq('id', t.id),
-            ),
+          [...shiftedOrders].map(([id, sort_order]) =>
+            supabase.from('todos').update({ sort_order }).eq('id', id),
+          ),
         );
         const failed = shifted.find((r) => r.error);
         if (failed?.error) {
@@ -149,10 +152,21 @@ export function useJournal(userId: string | undefined) {
         setError(error.message);
         return;
       }
-      await load();
-      return (data as Todo).id;
+      const created = data as Todo;
+      // 늦은 응답은 해당 항목만 반영해 다른 공간의 추가와 편집 내용을 보존한다.
+      setIncomplete((prev) => {
+        const next = prev.map((t) => {
+          const sortOrder = shiftedOrders.get(t.id);
+          return sortOrder === undefined ? t : { ...t, sort_order: sortOrder };
+        });
+        if (!next.some((t) => t.id === created.id)) next.push(created);
+        return next.sort(
+          (a, b) => a.sort_order - b.sort_order || Date.parse(a.created_at) - Date.parse(b.created_at),
+        );
+      });
+      return created.id;
     },
-    [userId, todayStr, load, incomplete],
+    [userId, todayStr, incomplete],
   );
 
   // 분류 변경 (업무 ↔ 일상) — 낙관적 갱신.
@@ -268,10 +282,13 @@ export function useJournal(userId: string | undefined) {
       let vi = 0;
       const newOrderIds = incomplete.map((t) => (visible.has(t.id) ? orderedVisibleIds[vi++] : t.id));
       const map = new Map(incomplete.map((t) => [t.id, t]));
-      const full = newOrderIds.map((id) => map.get(id)).filter(Boolean) as Todo[];
+      const ordered = newOrderIds.map((id) => map.get(id)).filter(Boolean) as Todo[];
+      const full = ordered.map((t, sort_order) => ({ ...t, sort_order }));
       setIncomplete(full);
       const results = await Promise.all(
-        full.map((t, i) => supabase.from('todos').update({ sort_order: i }).eq('id', t.id)),
+        full.map(({ id, sort_order }) =>
+          supabase.from('todos').update({ sort_order }).eq('id', id),
+        ),
       );
       const failed = results.find((r) => r.error);
       if (failed?.error) setError(failed.error.message);

@@ -61,7 +61,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   // 거기에 두면 '앱 켠 뒤 한 번'이 아니라 '탭 열 때마다'가 된다
   const personal = usePersonalInfo(user.id, context);
   const [focusId, setFocusId] = useState<string | null>(null);
-  const addPending = useRef(false);
+  const addPending = useRef(new Set<Context>());
   const focusRequest = useRef(0);
   const todayHeadingRef = useRef<HTMLHeadingElement>(null);
   const stickyHeaderRef = useRef<HTMLDivElement>(null);
@@ -189,15 +189,15 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   useReminders(allOpen, handleFired);
 
   async function addAndFocus(afterId?: string) {
-    if (addPending.current) return;
-    addPending.current = true;
+    if (addPending.current.has(context)) return;
+    addPending.current.add(context);
     const request = ++focusRequest.current;
     try {
       const id = await add(context, afterId);
       // 저장 중 오늘로 이동하거나 공간을 바꾸면 이전 입력이 초점을 되가져가지 않는다.
       if (id && request === focusRequest.current) setFocusId(id);
     } finally {
-      addPending.current = false;
+      addPending.current.delete(context);
     }
   }
 
