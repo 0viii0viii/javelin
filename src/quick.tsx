@@ -166,6 +166,8 @@ function QuickAdd() {
           }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
+              // WebKit은 조합을 확정하는 Enter에서 isComposing을 먼저 끌 수 있다.
+              if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
               e.preventDefault();
               void save();
             } else if (e.key === 'Escape') {
