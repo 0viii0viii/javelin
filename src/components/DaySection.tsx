@@ -1,5 +1,4 @@
-import { forwardRef } from 'react';
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import {
   DndContext,
   DragOverlay,
@@ -28,6 +27,7 @@ interface Props {
   isToday: boolean;
   todayStr: string;
   focusId: string | null;
+  headingRef?: Ref<HTMLHeadingElement>;
   onAdd: () => void;
   onToggle: (todo: TodoView) => void;
   onDelete: (id: string) => void;
@@ -102,25 +102,23 @@ function SortableTodoItem({ onMove, ...props }: RowProps) {
   return <TodoItem ref={setNodeRef} style={style} dragHandle={handle} editable {...props} />;
 }
 
-export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
-  {
-    section,
-    isToday,
-    todayStr,
-    focusId,
-    onAdd,
-    onToggle,
-    onDelete,
-    onSave,
-    onReorder,
-    onRemind,
-    onDue,
-    onRepeat,
-    onEnter,
-    onEmptyBackspace,
-  },
-  ref,
-) {
+export function DaySection({
+  section,
+  isToday,
+  todayStr,
+  focusId,
+  headingRef,
+  onAdd,
+  onToggle,
+  onDelete,
+  onSave,
+  onReorder,
+  onRemind,
+  onDue,
+  onRepeat,
+  onEnter,
+  onEmptyBackspace,
+}: Props) {
   const rel = relativeLabel(section.dateStr, todayStr);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -223,7 +221,7 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
   }
 
   return (
-    <section ref={ref}>
+    <section>
       <header
         className={
           isToday
@@ -231,15 +229,18 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
             : 'flex items-baseline gap-2 pt-5 pb-1'
         }
       >
-        <span
+        <h2
+          ref={headingRef}
+          tabIndex={isToday ? -1 : undefined}
           className={
             isToday
-              ? 'text-md font-semibold tabular-nums'
+              ? 'text-md font-semibold tabular-nums focus:outline focus:outline-offset-2 focus:outline-ring'
               : 'text-xs tabular-nums tracking-wide text-faint'
           }
         >
           {dayLabel(section.dateStr)}
-        </span>
+          {isToday && <span className="sr-only"> 오늘</span>}
+        </h2>
         {rel && (
           <span className={isToday ? 'text-xs text-muted-foreground' : 'text-xs text-control'}>
             {rel}
@@ -314,4 +315,4 @@ export const DaySection = forwardRef<HTMLElement, Props>(function DaySection(
       )}
     </section>
   );
-});
+}

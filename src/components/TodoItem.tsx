@@ -484,7 +484,15 @@ function EditableBody({
 
   // 새로 만들어진 항목뿐 아니라 '지우고 위로 이동'한 경우에도 커서를 옮긴다
   useEffect(() => {
-    if (autoFocus && editor) editor.commands.focus('end');
+    if (!autoFocus || !editor) return;
+    editor.commands.focus('end', { scrollIntoView: false });
+    const frame = requestAnimationFrame(() => {
+      // 브라우저의 스크롤 여백을 적용해 새 입력이 모바일 하단 탭바에 가리지 않게 한다.
+      if (!editor.isDestroyed && editor.isFocused) {
+        editor.view.dom.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [autoFocus, editor]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
