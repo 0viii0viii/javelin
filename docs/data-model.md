@@ -38,8 +38,11 @@ auth.users (Supabase 제공)
 | `due_date` | date? | D-day 배지 |
 | `repeat` | text? | 반복 규칙. **완료하는 순간 다음 회차 행이 생긴다** |
 | `category` | text | `work` \| `life` |
+| `routine_previous_id` | uuid? | 이 회차를 생성한 원본 할 일 ID. 원본이 삭제되어도 보존 |
+| `routine_completed_once` | boolean | 반복이 설정된 상태에서 완료한 이력. 완료 해제 후에도 보존 |
 
-인덱스: `todos_user_idx (user_id, done, target_date)`
+`todos_user_idx (user_id, done, target_date)`로 조회한다.
+`todos_routine_previous_idx (user_id, routine_previous_id)`는 같은 원본의 후속 회차를 한 개로 제한한다.
 
 > `content` 가 HTML 이라는 게 이 스키마에서 가장 중요한 사실이다.
 > 첫 줄이 할 일 제목, 그 아래 `taskList` 가 하위 할 일이다.

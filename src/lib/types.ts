@@ -19,6 +19,8 @@ export interface Todo {
   remind_rule: RepeatRule | null; // 알림 반복 (null 이면 1회성)
   due_date: string | null; // YYYY-MM-DD
   repeat: RepeatRule | null;
+  routine_previous_id: string | null;
+  routine_completed_once: boolean;
 }
 
 /** 화면용 Todo — carried_over 는 클라이언트가 계산해 붙인 파생 플래그. */
