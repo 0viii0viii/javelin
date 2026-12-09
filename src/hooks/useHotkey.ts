@@ -27,7 +27,7 @@ export async function openQuickWindow() {
   const w = new WebviewWindow('quick', {
     url: 'quick.html',
     width: 560,
-    height: 72,
+    height: 112,
     center: true,
     alwaysOnTop: true,
     decorations: false,
