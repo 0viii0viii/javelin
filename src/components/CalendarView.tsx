@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useEvents, type EventDraft } from '../hooks/useEvents';
 import type { Category } from '../lib/types';
 import { isDayOff, useHolidays } from '../hooks/useHolidays';
-import { addDays, dayLabel, daysBetween, localTodayStr, monthGrid, strToDate } from '../lib/date';
+import { addDays, dateToStr, dayLabel, daysBetween, localTodayStr, monthGrid, strToDate } from '../lib/date';
 import {
   EVENT_KINDS,
   dayNoLabel,
@@ -25,7 +25,14 @@ import { Button } from './ui/button';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 const monthFmt = new Intl.DateTimeFormat('ko-KR', { year: 'numeric', month: 'long' });
+const fullDayFmt = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'full' });
 const wdFmt = new Intl.DateTimeFormat('ko-KR', { weekday: 'short' });
+const ARROW_DAYS: Partial<Record<string, number>> = {
+  ArrowLeft: -1,
+  ArrowRight: 1,
+  ArrowUp: -7,
+  ArrowDown: 7,
+};
 
 /** 미리보기용 짧은 날짜: '8/10(월)'. */
 function shortDay(s: string): string {
@@ -70,10 +77,15 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
    */
   const narrow = useNarrowScreen();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const keyboardSheet = useRef(false);
 
   const [year, setYear] = useState(today.getFullYear());
   const [month0, setMonth0] = useState(today.getMonth());
   const [picked, setPicked] = useState(todayStr);
+  const [focusedDate, setFocusedDate] = useState(todayStr);
+  const focusedDayRef = useRef<HTMLButtonElement>(null);
+  const moveFocus = useRef(false);
   const [editing, setEditing] = useState<CalEvent | null>(null);
   const [adding, setAdding] = useState<EventDraft | null>(null);
   /** 날짜 칸을 끌어 고르는 중인 구간 (양 끝, 순서 무관). */
@@ -150,6 +162,7 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
       if (!created) return; // 저장에 실패하면 적은 걸 지우지 않는다 (에러는 위에 뜬다)
       resetCompose();
       setPicked(draft.date);
+      setFocusedDate(draft.date);
       const d = strToDate(draft.date);
       setYear(d.getFullYear());
       setMonth0(d.getMonth());
@@ -159,6 +172,26 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
   }
 
   const grid = useMemo(() => monthGrid(year, month0), [year, month0]);
+  const weeks = Array.from({ length: grid.length / 7 }, (_, i) => grid.slice(i * 7, i * 7 + 7));
+  const monthLabel = monthFmt.format(new Date(year, month0, 1));
+
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    focusedDayRef.current?.focus();
+  }, [focusedDate]);
+
+  function navigateDay(e: KeyboardEvent<HTMLButtonElement>, date: string) {
+    const delta = ARROW_DAYS[e.key];
+    if (delta === undefined || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    const next = addDays(date, delta);
+    const d = strToDate(next);
+    moveFocus.current = true;
+    setFocusedDate(next);
+    setYear(d.getFullYear());
+    setMonth0(d.getMonth());
+  }
 
   // 격자가 앞뒤 달을 걸치므로 해가 바뀌는 구간(12월·1월)을 위해 양옆 해도 같이 받는다
   const holidays = useHolidays(useMemo(() => [year - 1, year, year + 1], [year]));
@@ -208,6 +241,7 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
       if (from === to) return; // 한 칸만 눌렀으면 그냥 날짜 선택 (onClick 이 맡는다)
       const [a, b] = from <= to ? [from, to] : [to, from];
       setPicked(a);
+      setFocusedDate(a);
       setEditing(null);
       setAdding(null);
       fillRange(a, b);
@@ -234,6 +268,8 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
 
   function shiftMonth(delta: number) {
     const d = new Date(year, month0 + delta, 1);
+    const first = dateToStr(d);
+    setFocusedDate(picked.slice(0, 7) === first.slice(0, 7) ? picked : first);
     setYear(d.getFullYear());
     setMonth0(d.getMonth());
   }
@@ -242,6 +278,7 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
     setYear(today.getFullYear());
     setMonth0(today.getMonth());
     setPicked(todayStr);
+    setFocusedDate(todayStr);
   }
 
   /**
@@ -464,18 +501,21 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
       )}
 
       <div className="flex items-center gap-1 py-3">
+        {/* WebKit 에서도 달력 컨트롤을 날짜 격자와 같은 Tab 순서에 둔다. */}
         <Button
           variant="icon"
+          tabIndex={0}
           onClick={() => shiftMonth(-1)}
           aria-label="이전 달"
         >
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m15 18-6-6 6-6" /></svg>
         </Button>
         <span className="text-md font-semibold tabular-nums">
-          {monthFmt.format(new Date(year, month0, 1))}
+          {monthLabel}
         </span>
         <Button
           variant="icon"
+          tabIndex={0}
           onClick={() => shiftMonth(1)}
           aria-label="다음 달"
         >
@@ -484,174 +524,200 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
         <span className="flex-1" />
         <Button
           size="sm"
+          tabIndex={0}
           onClick={goToday}
         >
           오늘
         </Button>
       </div>
 
-      <div className="grid grid-cols-7">
-        {WEEKDAYS.map((w, i) => (
-          <span
-            key={w}
-            className={`pb-1 pl-1 text-2xs ${i === 0 ? 'text-holiday' : 'text-faint'}`}
-          >
-            {w}
-          </span>
-        ))}
-      </div>
-
-      {/* 행 높이를 미리 고정한다 — 공휴일·일정이 비동기로 들어오면서 줄이 생기면
-          그 행만 커져 아래가 밀린다 (docs/ui-invariants.md #4) */}
-      <div className="cal-days grid grid-cols-7 border-t border-l border-border">
-        {grid.map((c) => {
-          const lines = layout.lines[c.str] ?? [];
-          const hidden = layout.hidden[c.str] ?? 0;
-          // lane 은 칸마다 비어 있을 수 있다 — 빈 줄만큼 자리를 남겨 막대 높이를 맞춘다
-          const rows: (typeof lines[number] | null)[] = [];
-          for (const ln of lines) {
-            while (rows.length < ln.lane) rows.push(null);
-            rows.push(ln);
-          }
-          // 좁은 화면용 — 막대는 lane 을 지켜야 옆 칸과 이어진다 (빈 lane 은 자리만 남긴다)
-          const bars: (typeof lines[number] | null)[] = [];
-          for (const ln of compact.lines[c.str] ?? []) {
-            if (!ln.span) continue;
-            while (bars.length < ln.lane) bars.push(null);
-            bars.push(ln);
-          }
-          const dots = (compact.lines[c.str] ?? []).filter((ln) => !ln.span).length;
-          // 좁은 화면의 +N 은 '이 칸에서 못 본 것' 전부다 — 점 넘침과 잘린 막대를 같이 센다
-          const shownDots = Math.min(dots, 3);
-          const over = dots - shownDots + Math.max(0, bars.length - 2);
-          const holidayName = holidays[c.str]?.[0];
-          const inSel = sel && c.str >= sel.from && c.str <= sel.to;
-          const isHoliday = c.dow === 0 || isDayOff(holidays[c.str]);
-          return (
-            <button
-              type="button"
-              key={c.str}
-              className={`relative flex h-18 flex-col max-sm:h-16 items-stretch gap-px border-r border-b border-border p-1 text-left ${
-                inSel ? 'bg-accent' : c.str === picked ? 'bg-secondary' : 'hover:bg-accent'
-              }`}
-              onPointerDown={(e) => {
-                if (e.button !== 0) return;
-                // 터치에서는 끌어서 고르지 않는다. 손가락으로 칸을 가로지르는 건 화면을 넘기는
-                // 동작과 같은 제스처라, 세로로 훑기만 해도 pointerenter 로 구간이 잡히고
-                // 브라우저가 스크롤을 가져가며 보내는 pointercancel 이 그걸 그대로 확정했다
-                // (달력을 훑었을 뿐인데 입력창에 '8/10-13 '이 꽂혔다).
-                // 모바일에서 여러 날은 '자세히' 의 폼에서 잡는다.
-                if (e.pointerType === 'touch') return;
-                dragFrom.current = c.str;
-                dragTo.current = c.str;
-                setRange({ a: c.str, b: c.str });
-              }}
-              onPointerEnter={() => {
-                if (!dragFrom.current) return;
-                dragTo.current = c.str;
-                setRange({ a: dragFrom.current, b: c.str });
-              }}
-              onClick={(e) => {
-                // ⇧클릭 = 고른 날부터 여기까지 (끌기가 어려운 트랙패드용)
-                if (e.shiftKey && picked !== c.str) {
-                  const [a, b] = picked < c.str ? [picked, c.str] : [c.str, picked];
-                  setPicked(a);
-                  setEditing(null);
-                  setAdding(null);
-                  fillRange(a, b);
-                  return;
-                }
-                // 한 칸만 누르는 건 '고른 구간 놓기'이기도 하다
-                releaseUntouched();
-                setPicked(c.str);
-                if (narrow) setSheetOpen(true);
-              }}
+      <div role="grid" aria-label={monthLabel}>
+        <div role="row" className="grid grid-cols-7">
+          {WEEKDAYS.map((w, i) => (
+            <span
+              key={w}
+              role="columnheader"
+              aria-label={`${w}요일`}
+              className={`pb-1 pl-1 text-2xs ${i === 0 ? 'text-holiday' : 'text-faint'}`}
             >
-              <span
-                className={`mb-0.5 self-start px-1 text-2xs tabular-nums ${
-                  c.str === todayStr
-                    ? 'bg-foreground text-background'
-                    : !c.inMonth
-                      ? 'text-control'
-                      : isHoliday
-                        ? 'text-holiday'
-                        : 'text-foreground'
-                }`}
-              >
-                {c.day}
-              </span>
+              {w}
+            </span>
+          ))}
+        </div>
 
-              {/* 넓은 화면 — 제목까지 읽힌다 */}
-              <span className="flex min-h-0 flex-1 flex-col gap-px overflow-hidden max-sm:hidden">
-                {rows.map((ln, i) =>
-                  !ln ? (
-                    <span key={`gap${i}`} className="h-3 shrink-0" />
-                  ) : ln.holiday ? (
-                    <span
-                      key={ln.key}
-                      className={`h-3 shrink-0 truncate text-2xs ${
-                        isDayOff([ln.holiday]) ? 'text-holiday' : 'text-faint'
+        {/* 행 높이를 미리 고정한다 — 공휴일·일정이 비동기로 들어오면서 줄이 생기면
+            그 행만 커져 아래가 밀린다 (docs/ui-invariants.md #4) */}
+        <div role="rowgroup" className="cal-days border-t border-l border-border">
+          {weeks.map((week) => (
+            <div key={week[0].str} role="row" className="grid grid-cols-7">
+              {week.map((c) => {
+                const lines = layout.lines[c.str] ?? [];
+                const hidden = layout.hidden[c.str] ?? 0;
+                // lane 은 칸마다 비어 있을 수 있다 — 빈 줄만큼 자리를 남겨 막대 높이를 맞춘다
+                const rows: (typeof lines[number] | null)[] = [];
+                for (const ln of lines) {
+                  while (rows.length < ln.lane) rows.push(null);
+                  rows.push(ln);
+                }
+                // 좁은 화면용 — 막대는 lane 을 지켜야 옆 칸과 이어진다 (빈 lane 은 자리만 남긴다)
+                const bars: (typeof lines[number] | null)[] = [];
+                for (const ln of compact.lines[c.str] ?? []) {
+                  if (!ln.span) continue;
+                  while (bars.length < ln.lane) bars.push(null);
+                  bars.push(ln);
+                }
+                const dots = (compact.lines[c.str] ?? []).filter((ln) => !ln.span).length;
+                // 좁은 화면의 +N 은 '이 칸에서 못 본 것' 전부다 — 점 넘침과 잘린 막대를 같이 센다
+                const shownDots = Math.min(dots, 3);
+                const over = dots - shownDots + Math.max(0, bars.length - 2);
+                const holidayName = holidays[c.str]?.[0];
+                const inSel = sel && c.str >= sel.from && c.str <= sel.to;
+                const isHoliday = c.dow === 0 || isDayOff(holidays[c.str]);
+                const summary = [
+                  holidayName,
+                  ...lines.filter((ln) => ln.head).map((ln) => ln.occurrence?.event.title),
+                  hidden > 0 ? `그 외 일정 ${hidden}개` : undefined,
+                ].filter(Boolean).join(', ');
+                return (
+                  <div key={c.str} role="gridcell" aria-selected={c.str === picked} className="min-w-0">
+                    <button
+                      type="button"
+                      aria-label={fullDayFmt.format(strToDate(c.str))}
+                      aria-description={summary || undefined}
+                      aria-current={c.str === todayStr ? 'date' : undefined}
+                      tabIndex={c.str === focusedDate ? 0 : -1}
+                      ref={c.str === focusedDate ? focusedDayRef : undefined}
+                      className={`relative flex h-18 w-full flex-col max-sm:h-16 items-stretch gap-px border-r border-b border-border p-1 text-left focus-visible:-outline-offset-2 ${
+                        inSel ? 'bg-accent' : c.str === picked ? 'bg-secondary' : 'hover:bg-accent'
                       }`}
-                      title={ln.holiday}
+                      onFocus={() => setFocusedDate(c.str)}
+                      onKeyDown={(e) => navigateDay(e, c.str)}
+                      onPointerDown={(e) => {
+                        if (e.button !== 0) return;
+                        // 터치에서는 끌어서 고르지 않는다. 손가락으로 칸을 가로지르는 건 화면을 넘기는
+                        // 동작과 같은 제스처라, 세로로 훑기만 해도 pointerenter 로 구간이 잡히고
+                        // 브라우저가 스크롤을 가져가며 보내는 pointercancel 이 그걸 그대로 확정했다
+                        // (달력을 훑었을 뿐인데 입력창에 '8/10-13 '이 꽂혔다).
+                        // 모바일에서 여러 날은 '자세히' 의 폼에서 잡는다.
+                        if (e.pointerType === 'touch') return;
+                        dragFrom.current = c.str;
+                        dragTo.current = c.str;
+                        setRange({ a: c.str, b: c.str });
+                      }}
+                      onPointerEnter={() => {
+                        if (!dragFrom.current) return;
+                        dragTo.current = c.str;
+                        setRange({ a: dragFrom.current, b: c.str });
+                      }}
+                      onClick={(e) => {
+                        setFocusedDate(c.str);
+                        // ⇧클릭 = 고른 날부터 여기까지 (끌기가 어려운 트랙패드용)
+                        if (e.detail !== 0 && e.shiftKey && picked !== c.str) {
+                          const [a, b] = picked < c.str ? [picked, c.str] : [c.str, picked];
+                          setPicked(a);
+                          setEditing(null);
+                          setAdding(null);
+                          fillRange(a, b);
+                          return;
+                        }
+                        // 한 칸만 누르는 건 '고른 구간 놓기'이기도 하다
+                        releaseUntouched();
+                        setPicked(c.str);
+                        if (narrow) {
+                          keyboardSheet.current = e.detail === 0;
+                          setSheetOpen(true);
+                        }
+                      }}
                     >
-                      {ln.holiday}
-                    </span>
-                  ) : (
-                    <span
-                      key={ln.key}
-                      className={`flex h-3 shrink-0 items-center gap-1 overflow-hidden text-2xs ${
-                        ln.span ? 'bg-secondary px-0.5' : ''
-                      }`}
-                      title={ln.occurrence!.event.title}
-                    >
-                      {ln.head && <KindIcon kind={ln.occurrence!.event.kind} size={9} />}
-                      {ln.head && (
-                        <span className="truncate text-foreground">
-                          {ln.occurrence!.event.title}
+                      <span
+                        className={`mb-0.5 self-start px-1 text-2xs tabular-nums ${
+                          c.str === todayStr
+                            ? 'bg-foreground text-background'
+                            : !c.inMonth
+                              ? 'text-control'
+                              : isHoliday
+                                ? 'text-holiday'
+                                : 'text-foreground'
+                        }`}
+                      >
+                        {c.day}
+                      </span>
+
+                      {/* 넓은 화면 — 제목까지 읽힌다 */}
+                      <span className="flex min-h-0 flex-1 flex-col gap-px overflow-hidden max-sm:hidden">
+                        {rows.map((ln, i) =>
+                          !ln ? (
+                            <span key={`gap${i}`} className="h-3 shrink-0" />
+                          ) : ln.holiday ? (
+                            <span
+                              key={ln.key}
+                              className={`h-3 shrink-0 truncate text-2xs ${
+                                isDayOff([ln.holiday]) ? 'text-holiday' : 'text-faint'
+                              }`}
+                              title={ln.holiday}
+                            >
+                              {ln.holiday}
+                            </span>
+                          ) : (
+                            <span
+                              key={ln.key}
+                              className={`flex h-3 shrink-0 items-center gap-1 overflow-hidden text-2xs ${
+                                ln.span ? 'bg-secondary px-0.5' : ''
+                              }`}
+                              title={ln.occurrence!.event.title}
+                            >
+                              {ln.head && <KindIcon kind={ln.occurrence!.event.kind} size={9} />}
+                              {ln.head && (
+                                <span className="truncate text-foreground">
+                                  {ln.occurrence!.event.title}
+                                </span>
+                              )}
+                            </span>
+                          ),
+                        )}
+                      </span>
+                      {hidden > 0 && (
+                        <span className="absolute right-1 bottom-0.5 text-2xs tabular-nums text-faint max-sm:hidden">
+                          +{hidden}
                         </span>
                       )}
-                    </span>
-                  ),
-                )}
-              </span>
-              {hidden > 0 && (
-                <span className="absolute right-1 bottom-0.5 text-2xs tabular-nums text-faint max-sm:hidden">
-                  +{hidden}
-                </span>
-              )}
 
-              {/* 좁은 화면 — 칸 안쪽은 40px 이고 글자는 10.5px 이라 제목은 서너 자에서 잘린다.
-                  읽히지 않는 글자를 지우고 '어디에 뭐가 있나'만 남긴다. 내용은 탭하면 열리는 시트가 맡는다.
-                  공휴일 이름만 남기는 건 그게 이 폭에서도 읽히는 유일한 글자라서다. */}
-              <span className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden sm:hidden">
-                {holidayName && (
-                  <span
-                    className={`h-3 shrink-0 truncate text-2xs ${
-                      isDayOff([holidayName]) ? 'text-holiday' : 'text-faint'
-                    }`}
-                  >
-                    {holidayName}
-                  </span>
-                )}
-                {bars.slice(0, 2).map((ln, i) => (
-                  // 칸의 안쪽 여백을 넘겨 그린다 — 여백만큼 끊기면 여러 날로 안 읽힌다
-                  <span
-                    key={ln ? ln.key : `gap${i}`}
-                    className={`-mx-1 h-1 shrink-0 ${ln ? 'bg-foreground' : ''}`}
-                  />
-                ))}
-                {(shownDots > 0 || over > 0) && (
-                  <span className="flex shrink-0 items-center gap-0.5">
-                    {Array.from({ length: shownDots }, (_, i) => (
-                      <span key={i} className="size-1 bg-foreground" />
-                    ))}
-                    {over > 0 && <span className="text-2xs tabular-nums text-faint">+{over}</span>}
-                  </span>
-                )}
-              </span>
-            </button>
-          );
-        })}
+                      {/* 좁은 화면 — 칸 안쪽은 40px 이고 글자는 10.5px 이라 제목은 서너 자에서 잘린다.
+                          읽히지 않는 글자를 지우고 '어디에 뭐가 있나'만 남긴다. 내용은 탭하면 열리는 시트가 맡는다.
+                          공휴일 이름만 남기는 건 그게 이 폭에서도 읽히는 유일한 글자라서다. */}
+                      <span className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-hidden sm:hidden">
+                        {holidayName && (
+                          <span
+                            className={`h-3 shrink-0 truncate text-2xs ${
+                              isDayOff([holidayName]) ? 'text-holiday' : 'text-faint'
+                            }`}
+                          >
+                            {holidayName}
+                          </span>
+                        )}
+                        {bars.slice(0, 2).map((ln, i) => (
+                          // 칸의 안쪽 여백을 넘겨 그린다 — 여백만큼 끊기면 여러 날로 안 읽힌다
+                          <span
+                            key={ln ? ln.key : `gap${i}`}
+                            className={`-mx-1 h-1 shrink-0 ${ln ? 'bg-foreground' : ''}`}
+                          />
+                        ))}
+                        {(shownDots > 0 || over > 0) && (
+                          <span className="flex shrink-0 items-center gap-0.5">
+                            {Array.from({ length: shownDots }, (_, i) => (
+                              <span key={i} className="size-1 bg-foreground" />
+                            ))}
+                            {over > 0 && <span className="text-2xs tabular-nums text-faint">+{over}</span>}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+        </div>
       </div>
 
       {/* 좁은 화면에서는 입력창이 시트 안에 있다 — 아무 표시도 없으면 '적는 곳'을 못 찾는다 */}
@@ -661,7 +727,23 @@ export function CalendarView({ userId, context }: { userId: string; context: Cat
 
       {narrow ? (
         <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-          <SheetContent title={dayLabel(picked)}>{dayPanel}</SheetContent>
+          <SheetContent
+            ref={sheetRef}
+            title={dayLabel(picked)}
+            onOpenAutoFocus={(e) => {
+              e.preventDefault();
+              // Enter 로 연 시트는 Tab 으로 입력할 수 있게 시트에 초점을 둔다.
+              if (keyboardSheet.current) sheetRef.current?.focus();
+            }}
+            onCloseAutoFocus={(e) => {
+              if (!keyboardSheet.current) return;
+              e.preventDefault();
+              keyboardSheet.current = false;
+              focusedDayRef.current?.focus();
+            }}
+          >
+            {dayPanel}
+          </SheetContent>
         </Sheet>
       ) : (
         dayPanel
