@@ -164,7 +164,7 @@ src/
 | `useHotkey` | `TodoApp` | 전역 단축키 (**여기서만 부른다**) |
 | `useUpdater` | `TodoApp` | 데스크톱 자동 업데이트 |
 | `useZoom` · `useAutostart` | `SettingsMenu` | 배율 · 자동 실행 |
-| `useWindowFocus` | `TodoApp` | 창이 앞으로 나올 때 refetch |
+| `useWindowFocus` | `useJournal` | 창이 앞으로 나올 때 로컬 날짜 동기화 및 저널 갱신 |
 
 ## 할 일 화면이 만들어지는 방식
 
@@ -322,7 +322,7 @@ run()
 
 ```
  quick 창                          main 창
-   └── emit('javelin.added') ───────► TodoApp   → refetch()
+   └── emit('javelin:added') ───────► TodoApp   → refetch()
  alarm 창
    └── emit('alarm-snooze') ─────► SettingsMenu → useAlarms.schedule()
 ```
