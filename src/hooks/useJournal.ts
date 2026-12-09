@@ -12,10 +12,34 @@ export interface DaySection {
 
 const INITIAL_PAST_DAYS = 10;
 const LOAD_STEP_DAYS = 14;
+const QUERY_PAGE_SIZE = 500;
 
 /** completed_at(ISO) → 로컬 YYYY-MM-DD. */
 function completedLocalDate(iso: string): string {
   return dateToStr(new Date(iso));
+}
+
+async function readCompleted(from: string, signal: AbortSignal, before?: string) {
+  const rows: Todo[] = [];
+  for (;;) {
+    const query = supabase.from('todos').select('*').eq('done', true).gte('completed_at', from);
+    if (before) query.lt('completed_at', before);
+    const last = rows[rows.length - 1];
+    if (last?.completed_at) {
+      // 앞쪽 항목이 다른 창에서 완료 해제돼도 다음 페이지가 밀리지 않게 한다.
+      query.or(
+        `completed_at.gt.${last.completed_at},and(completed_at.eq.${last.completed_at},id.gt.${last.id})`,
+      );
+    }
+    const { data } = await query
+      .order('completed_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(QUERY_PAGE_SIZE)
+      .abortSignal(signal)
+      .throwOnError();
+    rows.push(...(data as Todo[]));
+    if (data.length < QUERY_PAGE_SIZE) return rows;
+  }
 }
 
 /**
@@ -31,6 +55,14 @@ export function useJournal(userId: string | undefined) {
   const [fromDate, setFromDate] = useState(() => addDays(todayStr, -INITIAL_PAST_DAYS));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [oldestDate, setOldestDate] = useState<string | null>(null);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const loadedFrom = useRef(fromDate);
+  const historyPending = useRef(false);
+  const readSignal = useRef<AbortSignal | null>(null);
+  const refreshVersion = useRef(0);
+
   const midnightTimer = useRef<number | undefined>(undefined);
 
   const syncLocalDay = useCallback(function syncLocalDay() {
@@ -48,34 +80,52 @@ export function useJournal(userId: string | undefined) {
     return () => window.clearTimeout(midnightTimer.current);
   }, [syncLocalDay]);
 
+
   const load = useCallback(async () => {
-    if (!userId) return;
+    const signal = readSignal.current;
+    if (!signal || signal.aborted) return;
+    const version = ++refreshVersion.current;
+    const from = loadedFrom.current;
+    const isCurrent = () => !signal.aborted && version === refreshVersion.current;
     setError(null);
 
-    const [inc, comp] = await Promise.all([
-      supabase
-        .from('todos')
-        .select('*')
-        .eq('done', false)
-        .order('sort_order', { ascending: true })
-        .order('created_at', { ascending: true }),
-      supabase
-        .from('todos')
-        .select('*')
-        .eq('done', true)
-        .gte('completed_at', dayStartISO(fromDate))
-        .order('completed_at', { ascending: true }),
-    ]);
-
-    if (inc.error || comp.error) {
-      setError((inc.error ?? comp.error)!.message);
-      setLoading(false);
-      return;
+    try {
+      const [inc, comp, earliest] = await Promise.all([
+        supabase
+          .from('todos')
+          .select('*')
+          .eq('done', false)
+          .order('sort_order', { ascending: true })
+          .order('created_at', { ascending: true })
+          .abortSignal(signal)
+          .throwOnError(),
+        readCompleted(dayStartISO(from), signal),
+        supabase
+          .from('todos')
+          .select('completed_at')
+          .eq('done', true)
+          .order('completed_at', { ascending: true })
+          .limit(1)
+          .abortSignal(signal)
+          .throwOnError(),
+      ]);
+      if (!isCurrent()) return;
+      const oldest = earliest.data[0]?.completed_at;
+      setOldestDate(oldest ? completedLocalDate(oldest) : null);
+      setIncomplete(inc.data as Todo[]);
+      // 창 포커스 갱신 중에 붙은 과거 페이지는 갱신 범위 바깥이다.
+      setCompleted((prev) => [
+        ...prev.filter((todo) => todo.completed_at && completedLocalDate(todo.completed_at) < from),
+        ...comp,
+      ]);
+    } catch (error) {
+      if (isCurrent()) {
+        setError(error instanceof Error ? error.message : '할 일을 불러오지 못했어요.');
+      }
+    } finally {
+      if (isCurrent()) setLoading(false);
     }
-    setIncomplete(inc.data as Todo[]);
-    setCompleted(comp.data as Todo[]);
-    setLoading(false);
-  }, [userId, fromDate]);
+  }, []);
 
   useWindowFocus(() => {
     // 절전이나 백그라운드에서 자정 타이머가 늦어져도 복귀하면 바로 날짜를 맞춘다.
@@ -90,8 +140,11 @@ export function useJournal(userId: string | undefined) {
       setLoading(false);
       return;
     }
+    const controller = new AbortController();
+    readSignal.current = controller.signal;
     setLoading(true);
     void load();
+    return () => controller.abort();
   }, [userId, load]);
 
   // 날짜 섹션: 오늘 → fromDate 까지 (모든 날짜, 빈 날 포함해 연속)
@@ -129,9 +182,30 @@ export function useJournal(userId: string | undefined) {
     return sections.reverse();
   }, [incomplete, completed, fromDate, todayStr]);
 
-  const loadMore = useCallback(() => {
-    setFromDate((prev) => addDays(prev, -LOAD_STEP_DAYS));
-  }, []);
+  const hasMoreHistory = oldestDate !== null && oldestDate < fromDate;
+  const loadMore = useCallback(async () => {
+    const signal = readSignal.current;
+    if (!signal || signal.aborted || !oldestDate || oldestDate >= fromDate) return;
+    if (historyPending.current || loadedFrom.current !== fromDate) return;
+    historyPending.current = true;
+    setLoadingHistory(true);
+    setHistoryError(false);
+
+    const earlier = addDays(fromDate, -LOAD_STEP_DAYS);
+    const nextFrom = earlier < oldestDate ? oldestDate : earlier;
+    try {
+      const rows = await readCompleted(dayStartISO(nextFrom), signal, dayStartISO(fromDate));
+      if (signal.aborted) return;
+      loadedFrom.current = nextFrom;
+      setCompleted((prev) => [...rows, ...prev]);
+      setFromDate(nextFrom);
+    } catch {
+      if (!signal.aborted) setHistoryError(true);
+    } finally {
+      historyPending.current = false;
+      if (!signal.aborted) setLoadingHistory(false);
+    }
+  }, [fromDate, oldestDate]);
 
   // ---- 변경 작업 ----
   /**
@@ -323,6 +397,9 @@ export function useJournal(userId: string | undefined) {
     days,
     loading,
     error,
+    hasMoreHistory,
+    loadingHistory,
+    historyError,
     todayStr,
     refetch: load,
     loadMore,

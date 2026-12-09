@@ -11,7 +11,7 @@ export default function App() {
   if (loading) return <LoadingScreen />;
 
   return user ? (
-    <TodoApp user={user} onLogout={logout} theme={theme} setTheme={setTheme} />
+    <TodoApp key={user.id} user={user} onLogout={logout} theme={theme} setTheme={setTheme} />
   ) : (
     <AuthForm />
   );

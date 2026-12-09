@@ -27,6 +27,7 @@ interface Props {
   isToday: boolean;
   todayStr: string;
   focusId: string | null;
+  ref?: Ref<HTMLElement>;
   headingRef?: Ref<HTMLHeadingElement>;
   onAdd: () => void;
   onToggle: (todo: TodoView) => void;
@@ -107,6 +108,7 @@ export function DaySection({
   isToday,
   todayStr,
   focusId,
+  ref,
   headingRef,
   onAdd,
   onToggle,
@@ -221,7 +223,12 @@ export function DaySection({
   }
 
   return (
-    <section>
+    <section
+      ref={ref}
+      className={isToday
+        ? 'min-h-[calc(100dvh-var(--journal-header-height,0px)-var(--sab)-4rem)] sm:min-h-[calc(100dvh-var(--journal-header-height,0px)-var(--sab))]'
+        : undefined}
+    >
       <header
         className={
           isToday
