@@ -12,10 +12,12 @@ import { openQuickWindow, useHotkey } from '../hooks/useHotkey';
 import { useAlarms } from '../hooks/useAlarms';
 import { useZoom } from '../hooks/useZoom';
 import { useAutostart } from '../hooks/useAutostart';
+import { useNarrowScreen } from '../hooks/useNarrowScreen';
 import { isTauri } from '../lib/platform';
 import { nextReminderAt } from '../lib/date';
 import { DaySection } from './DaySection';
 import { CalendarView } from './CalendarView';
+import { CompletedSearch } from './CompletedSearch';
 import { PersonalInfoView } from './PersonalInfoView';
 import { SideNav, MobileTopBar, MobileTabBar } from './Navigation';
 import { LoadingScreen } from './LoadingScreen';
@@ -55,6 +57,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const alarmsApi = useAlarms();
   const zoomApi = useZoom();
   const autostart = useAutostart();
+  const narrow = useNarrowScreen();
   const { context, setContext, view, setView } = useWorkspace();
   // 개인정보의 열쇠는 여기서 들고 있는다 — PersonalInfoView 는 탭을 벗어나면 언마운트되므로
   // 거기에 두면 '앱 켠 뒤 한 번'이 아니라 '탭 열 때마다'가 된다
@@ -184,6 +187,10 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
 
   if (loading) return <LoadingScreen />;
 
+  const searchAction = view === 'todos'
+    ? <CompletedSearch key={`${user.id}:${context}`} context={context} />
+    : null;
+
   return (
     <div
       ref={scrollRef}
@@ -194,6 +201,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
         setContext={setContext}
         view={view}
         setView={setView}
+        searchAction={narrow ? null : searchAction}
         theme={theme}
         setTheme={setTheme}
         onLogout={onLogout}
@@ -248,6 +256,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
         <MobileTopBar
           context={context}
           setContext={setContext}
+          searchAction={narrow ? searchAction : null}
           theme={theme}
           setTheme={setTheme}
           onLogout={onLogout}

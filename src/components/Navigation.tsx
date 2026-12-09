@@ -55,6 +55,7 @@ interface Props extends SettingsProps {
   setContext: (c: Context) => void;
   view: View;
   setView: (v: View) => void;
+  searchAction?: ReactNode;
 }
 
 /** 업무 ↔ 일상. 하루에도 여러 번 오가는 것이라 메뉴에 넣지 않고 항상 눌리는 자리에 둔다. */
@@ -81,7 +82,7 @@ function ContextSwitch({ context, setContext }: Pick<Props, 'context' | 'setCont
 }
 
 /** 넓은 화면의 좌측 LNB. */
-export function SideNav({ context, setContext, view, setView, ...settings }: Props) {
+export function SideNav({ context, setContext, view, setView, searchAction, ...settings }: Props) {
   return (
     <aside
       className="fixed inset-y-0 left-0 z-30 flex w-40 flex-col border-r border-border bg-secondary max-sm:hidden"
@@ -117,6 +118,7 @@ export function SideNav({ context, setContext, view, setView, ...settings }: Pro
           </button>
         ))}
       </nav>
+      {searchAction && <div className="px-2 pt-2">{searchAction}</div>}
 
       {/* 남는 공간도 드래그 영역이다 — 목록이 짧아도 창을 끌 자리가 넉넉하도록 */}
       <div data-tauri-drag-region className="flex-1" />
@@ -128,11 +130,12 @@ export function SideNav({ context, setContext, view, setView, ...settings }: Pro
   );
 }
 
-/** 좁은 화면 상단 — 공간 전환과 설정만. 뷰 전환은 아래 탭바가 맡는다. */
-export function MobileTopBar({ context, setContext, ...settings }: Omit<Props, 'view' | 'setView'>) {
+/** 좁은 화면 상단. 뷰 전환은 아래 탭바가 맡는다. */
+export function MobileTopBar({ context, setContext, searchAction, ...settings }: Omit<Props, 'view' | 'setView'>) {
   return (
     <div className="flex h-12 items-center justify-between gap-3 border-b border-border px-4 sm:hidden">
       <ContextSwitch context={context} setContext={setContext} />
+      {searchAction && <div className="ml-auto">{searchAction}</div>}
       <SettingsMenu {...settings} />
     </div>
   );
