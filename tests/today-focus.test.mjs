@@ -80,6 +80,7 @@ async function openApp(t, { mobile = false } = {}) {
   const mutations = [];
   const errors = [];
   let failReads = false;
+  let pageLimit = Infinity;
   await context.route('**/*', (route) => (
     new URL(route.request().url()).origin === appOrigin ? route.continue() : route.abort()
   ));
@@ -109,10 +110,21 @@ async function openApp(t, { mobile = false } = {}) {
     if (method === 'GET' && url.pathname === '/rest/v1/todos') {
       if (failReads) return reply({ message: 'Synthetic read failure' }, 500);
       const done = url.searchParams.get('done') === 'eq.true';
-      const filtered = tasks.filter((task) => task.done === done);
-      return reply(done
-        ? filtered.sort((a, b) => a.completed_at.localeCompare(b.completed_at))
-        : filtered.sort((a, b) => a.sort_order - b.sort_order));
+      let filtered = tasks.filter((task) => task.done === done);
+      if (done) return reply(filtered.sort((a, b) => a.completed_at.localeCompare(b.completed_at)));
+      const order = url.searchParams.get('order');
+      const cursor = url.searchParams.get('or');
+      if (cursor) {
+        const match = /^\(created_at\.gt\.([^,]+),and\(created_at\.eq\.\1,id\.gt\.([^)]+)\)\)$/.exec(cursor);
+        assert.ok(match, `unexpected incomplete cursor: ${cursor}`);
+        const [, date, id] = match;
+        filtered = filtered.filter((task) => task.created_at > date || (task.created_at === date && task.id > id));
+      }
+      filtered.sort(order.startsWith('sort_order')
+        ? (a, b) => a.sort_order - b.sort_order
+        : (a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+      const requested = Number(url.searchParams.get('limit') ?? Infinity);
+      return reply(filtered.slice(0, Math.min(requested, pageLimit)));
     }
     if (method === 'POST' && url.pathname === '/rest/v1/rpc/set_todo_completion') {
       const body = request.postDataJSON();
@@ -158,7 +170,11 @@ async function openApp(t, { mobile = false } = {}) {
 
   const page = await launch();
   await login(page, firstAccount);
-  return { page, rows, mutations, launch, setReadFailure: (fail) => { failReads = fail; } };
+  return {
+    page, rows, mutations, launch,
+    setReadFailure: (fail) => { failReads = fail; },
+    setPageLimit: (limit) => { pageLimit = limit; },
+  };
 }
 
 test('기존 순서와 일정으로 전체 및 집중 목록을 오가고 선택은 ID만 저장한다', async (t) => {
@@ -197,6 +213,79 @@ test('기존 순서와 일정으로 전체 및 집중 목록을 오가고 선택
   await expect(row(page, 'added').locator('[contenteditable="true"]')).toBeFocused();
   await expect(focusItem(page, 'added')).toHaveAttribute('aria-pressed', 'false');
   assert.deepEqual(await selection(page), { date: today, work: ['routine'], life: [] });
+});
+
+test('API가 요청보다 작은 페이지를 반환해도 마지막 페이지의 집중 선택을 유지한다', async (t) => {
+  const { page, setPageLimit, mutations } = await openApp(t);
+  await focusItem(page, 'routine').click();
+  assert.deepEqual(await selection(page), { date: today, work: ['routine'], life: [] });
+
+  // 미완료 행의 생성 시각이 같아 각 페이지는 ID까지 비교해야 이어진다.
+  setPageLimit(2);
+  await page.reload();
+  await expect(focusItem(page, 'routine')).toHaveAttribute('aria-pressed', 'true');
+  assert.deepEqual(await openTaskOrder(page), ['todo-routine', 'todo-carried', 'todo-other']);
+  await focusView(page).click();
+  assert.deepEqual(await openTaskOrder(page), ['todo-routine']);
+  assert.deepEqual(await selection(page), { date: today, work: ['routine'], life: [] });
+  assert.deepEqual(mutations, []);
+});
+
+test('저장소 쓰기 실패를 알리고 선택 표시와 날짜 초기화를 정확히 유지한다', async (t) => {
+  const { page } = await openApp(t);
+  await page.evaluate(() => {
+    window.blockFocusWrites = true;
+    for (const method of ['setItem', 'removeItem']) {
+      const original = Storage.prototype[method];
+      Storage.prototype[method] = function (key, ...args) {
+        if (window.blockFocusWrites && key.startsWith('javelin.todayFocus.')) {
+          throw new DOMException('Synthetic storage failure', 'QuotaExceededError');
+        }
+        return original.call(this, key, ...args);
+      };
+    }
+  });
+  const saveError = page.getByText('집중 선택을 저장하지 못했어요. 다시 시도해 주세요.');
+  const cleanupError = page.getByText('이 기기에 저장한 집중 선택을 정리하지 못했어요.');
+  const allowWrites = (allow) => page.evaluate((value) => { window.blockFocusWrites = !value; }, allow);
+
+  await focusItem(page, 'carried').click();
+  await expect(saveError).toBeVisible();
+  await expect(focusItem(page, 'carried')).toHaveAttribute('aria-pressed', 'false');
+  assert.equal(await selection(page), null);
+
+  await allowWrites(true);
+  await focusItem(page, 'carried').click();
+  await expect(saveError).toHaveCount(0);
+  await expect(focusItem(page, 'carried')).toHaveAttribute('aria-pressed', 'true');
+
+  await allowWrites(false);
+  await focusView(page).click();
+  await focusItem(page, 'carried').click();
+  await expect(saveError).toBeVisible();
+  await expect(focusItem(page, 'carried')).toHaveAttribute('aria-pressed', 'true');
+  assert.deepEqual(await selection(page), { date: today, work: ['carried'], life: [] });
+
+  await row(page, 'carried').getByRole('checkbox', { name: '완료' }).click();
+  await expect(cleanupError).toBeVisible();
+  await expect(page.getByText(/아직 집중할 일이 없어요/)).toBeVisible();
+  await focusView(page).click();
+  await page.locator('li').filter({ hasText: 'Test task carried' }).getByRole('checkbox', { checked: true }).click();
+  await expect(focusItem(page, 'carried')).toHaveAttribute('aria-pressed', 'false');
+  assert.deepEqual(await selection(page), { date: today, work: ['carried'], life: [] });
+
+  await allowWrites(true);
+  await focusItem(page, 'other').click();
+  await expect(cleanupError).toHaveCount(0);
+  assert.deepEqual(await selection(page), { date: today, work: ['other'], life: [] });
+
+  await allowWrites(false);
+  await focusView(page).click();
+  await page.clock.fastForward('12:00:01');
+  await expect(cleanupError).toBeVisible();
+  await expect(focusView(page)).toHaveAttribute('aria-pressed', 'false');
+  await expect(focusItem(page, 'other')).toHaveAttribute('aria-pressed', 'false');
+  assert.deepEqual(await selection(page), { date: today, work: ['other'], life: [] });
 });
 
 test('완료·삭제가 선택에서 빠지고 완료 해제와 다음 루틴에 선택을 물려주지 않는다', async (t) => {

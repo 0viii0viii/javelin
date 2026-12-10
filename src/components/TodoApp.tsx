@@ -64,7 +64,9 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const autostart = useAutostart();
   const narrow = useNarrowScreen();
   const { context, setContext, view, setView } = useWorkspace();
-  const { ids: todayFocusIds, toggleFocus } = useTodayFocus(user.id, context, todayStr, loadedIncomplete);
+  const { ids: todayFocusIds, toggleFocus, storageError: focusStorageError } = useTodayFocus(
+    user.id, context, todayStr, loadedIncomplete,
+  );
   const focusScope = `${context}:${todayStr}`;
   const [focusOnlyScope, setFocusOnlyScope] = useState<string | null>(null);
   const focusOnly = focusOnlyScope === focusScope;
@@ -347,6 +349,14 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
                 오늘 집중
               </Button>
               <Button onClick={handleAdd}>할 일 추가</Button>
+            </div>
+            <div role="status" className="mx-auto max-w-2xl px-6 text-xs text-destructive">
+              {focusStorageError === 'toggle' && (
+                <p className="py-1">집중 선택을 저장하지 못했어요. 다시 시도해 주세요.</p>
+              )}
+              {focusStorageError === 'cleanup' && (
+                <p className="py-1">이 기기에 저장한 집중 선택을 정리하지 못했어요.</p>
+              )}
             </div>
           </div>
         )}

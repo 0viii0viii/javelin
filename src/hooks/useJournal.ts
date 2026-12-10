@@ -19,6 +19,27 @@ function completedLocalDate(iso: string): string {
   return dateToStr(new Date(iso));
 }
 
+async function readIncomplete(signal: AbortSignal): Promise<Todo[]> {
+  const rows: Todo[] = [];
+  for (;;) {
+    const query = supabase.from('todos').select('*').eq('done', false);
+    const last = rows[rows.length - 1];
+    if (last) {
+      query.or(`created_at.gt.${last.created_at},and(created_at.eq.${last.created_at},id.gt.${last.id})`);
+    }
+    // 드래그로 바뀌는 sort_order 대신 생성 시각과 ID로 페이지 경계를 고정한다.
+    const { data } = await query
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(QUERY_PAGE_SIZE)
+      .abortSignal(signal)
+      .throwOnError();
+    // 서버 제한이 요청한 limit보다 낮을 수 있다. 빈 응답까지 읽고 같은 순번은 생성순으로 유지한다.
+    if (data.length === 0) return rows.sort((a, b) => a.sort_order - b.sort_order);
+    rows.push(...data);
+  }
+}
+
 async function readCompleted(from: string, signal: AbortSignal, before?: string) {
   const rows: Todo[] = [];
   for (;;) {
@@ -93,14 +114,7 @@ export function useJournal(userId: string | undefined) {
 
     try {
       const [inc, comp, earliest] = await Promise.all([
-        supabase
-          .from('todos')
-          .select('*')
-          .eq('done', false)
-          .order('sort_order', { ascending: true })
-          .order('created_at', { ascending: true })
-          .abortSignal(signal)
-          .throwOnError(),
+        readIncomplete(signal),
         readCompleted(dayStartISO(from), signal),
         supabase
           .from('todos')
@@ -114,7 +128,7 @@ export function useJournal(userId: string | undefined) {
       if (!isCurrent()) return;
       const oldest = earliest.data[0]?.completed_at;
       setOldestDate(oldest ? completedLocalDate(oldest) : null);
-      setIncomplete(inc.data as Todo[]);
+      setIncomplete(inc);
       setHasLoaded(true);
       // 창 포커스 갱신 중에 붙은 과거 페이지는 갱신 범위 바깥이다.
       setCompleted((prev) => [
