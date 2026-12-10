@@ -12,7 +12,8 @@
     "check": "node scripts/guard.mjs && npm run build && npm run build:web",
     "preview": "vite preview",
     "tauri": "tauri",
-    "test:cards": "node --test tests/personal-cards.test.mjs"
+    "test:cards": "node --test tests/personal-cards.test.mjs",
+    "test:focus": "node --test tests/today-focus.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

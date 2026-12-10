@@ -41,6 +41,8 @@ interface Props {
   index: number;
   editable: boolean;
   autoFocus: boolean;
+  isFocused?: boolean;
+  onFocusToggle?: (id: string) => void;
   onToggle: (todo: TodoView) => void;
   onDelete: (id: string) => void;
   onSave: (id: string, html: string) => void;
@@ -66,7 +68,7 @@ function handleLinkClick(e: MouseEvent<HTMLDivElement>) {
 }
 
 export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
-  { todo, index, editable, autoFocus, onToggle, onDelete, onSave, onRemind, onDue, onRepeat, onEnter, onEmptyBackspace, style, dragHandle },
+  { todo, index, editable, autoFocus, isFocused, onFocusToggle, onToggle, onDelete, onSave, onRemind, onDue, onRepeat, onEnter, onEmptyBackspace, style, dragHandle },
   ref,
 ) {
   const [copied, setCopied] = useState(false);
@@ -209,6 +211,23 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
           </Tooltip>
         )}
       </span>
+
+      {onFocusToggle && (
+        <Tooltip label={isFocused ? '오늘 집중에서 빼기' : '오늘 집중에 넣기'}>
+          <Button
+            variant="icon"
+            className="mt-0.5 aria-pressed:text-foreground max-sm:size-8"
+            aria-label="집중 항목"
+            aria-pressed={isFocused}
+            onClick={() => onFocusToggle(todo.id)}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <circle cx="12" cy="12" r="8" />
+              <circle cx="12" cy="12" r="3" fill={isFocused ? 'currentColor' : 'none'} />
+            </svg>
+          </Button>
+        </Tooltip>
+      )}
 
       <span className="mt-0.5 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
         {onRemind && onDue && onRepeat && !todo.done && (

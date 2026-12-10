@@ -29,6 +29,7 @@ interface Props {
   focusId: string | null;
   ref?: Ref<HTMLElement>;
   headingRef?: Ref<HTMLHeadingElement>;
+  todayFocus?: { ids: ReadonlySet<string>; only: boolean; onToggle: (id: string) => void };
   onAdd: () => void;
   onToggle: (todo: TodoView) => void;
   onDelete: (id: string) => void;
@@ -45,6 +46,9 @@ interface RowProps {
   todo: TodoView;
   index: number;
   autoFocus: boolean;
+  sortable: boolean;
+  isFocused?: boolean;
+  onFocusToggle?: (id: string) => void;
   onToggle: (todo: TodoView) => void;
   onDelete: (id: string) => void;
   onSave: (id: string, html: string) => void;
@@ -67,9 +71,10 @@ const dragIcon = (
   </svg>
 );
 
-function SortableTodoItem({ onMove, ...props }: RowProps) {
+function SortableTodoItem({ onMove, sortable, ...props }: RowProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: props.todo.id,
+    disabled: !sortable,
   });
   // 등장 애니메이션(rise)은 opacity:0 으로 시작 → 애니를 끄면 투명해지므로 opacity 를 되돌린다.
   // 드래그 중 원본은 흐린 자리표시만 하고, 실제 프리뷰는 DragOverlay 가 렌더한다.
@@ -100,7 +105,7 @@ function SortableTodoItem({ onMove, ...props }: RowProps) {
       {dragIcon}
     </button>
   );
-  return <TodoItem ref={setNodeRef} style={style} dragHandle={handle} editable {...props} />;
+  return <TodoItem ref={setNodeRef} style={style} dragHandle={sortable ? handle : undefined} editable {...props} />;
 }
 
 export function DaySection({
@@ -110,6 +115,7 @@ export function DaySection({
   focusId,
   ref,
   headingRef,
+  todayFocus,
   onAdd,
   onToggle,
   onDelete,
@@ -125,8 +131,9 @@ export function DaySection({
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const [activeId, setActiveId] = useState<string | null>(null);
 
-  const open = section.items.filter((t) => !t.done);
-  const completed = section.items.filter((t) => t.done);
+  const focusOnly = todayFocus?.only ?? false;
+  const open = section.items.filter((t) => !t.done && (!focusOnly || todayFocus?.ids.has(t.id)));
+  const completed = focusOnly ? [] : section.items.filter((t) => t.done);
 
   // 루틴(반복)을 위로 모은다. 매일 하는 일이라 목록에서 자리를 고정해두는 편이 찾기 쉽다.
   const routines = open.filter((t) => t.repeat);
@@ -140,6 +147,8 @@ export function DaySection({
 
   /** 그룹 안에서만 순서를 바꾸고, 저장은 항상 '루틴 먼저' 순서로 합쳐서 보낸다. */
   function reorderWithin(group: 'routine' | 'other', from: string, to: string) {
+    // 필터에 보이는 일부 행으로 전체 목록의 순서를 바꾸지 않는다.
+    if (focusOnly) return;
     const list = group === 'routine' ? routines : others;
     const ids = list.map((t) => t.id);
     const oldIndex = ids.indexOf(from);
@@ -190,6 +199,9 @@ export function DaySection({
                 todo={t}
                 index={offset + i}
                 autoFocus={t.id === focusId}
+                sortable={!focusOnly}
+                isFocused={todayFocus?.ids.has(t.id)}
+                onFocusToggle={todayFocus?.onToggle}
                 onToggle={onToggle}
                 onDelete={onDelete}
                 onSave={onSave}
@@ -261,7 +273,16 @@ export function DaySection({
 
       {isToday ? (
         <>
+          <p className="my-2 text-xs text-muted-foreground">
+            과녁으로 고른 일은 이 기기에만 저장되며 다음 날 초기화돼요.
+          </p>
           <DueOverview items={open} todayStr={todayStr} />
+
+          {focusOnly && open.length === 0 && (
+            <p className="my-4 text-sm text-muted-foreground">
+              아직 집중할 일이 없어요. 오늘 집중을 끄고 목록에서 골라보세요.
+            </p>
+          )}
 
           {routines.length > 0 && (
             <>

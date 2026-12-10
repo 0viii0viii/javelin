@@ -177,6 +177,7 @@ RLS 는 **다른 사용자**로부터 지킨다. 지키지 못하는 것은 DB �
 | `javelin.theme` | 다크/라이트 | `src/lib/theme.ts` |
 | `javelin.context` | 업무/일상 | `src/lib/category.ts` |
 | `javelin.view` | 할 일/캘린더/개인정보 | `src/lib/category.ts` |
+| `javelin.todayFocus.<userId>` | 로컬 날짜와 공간별 오늘 집중 항목 ID | `src/hooks/useTodayFocus.ts` |
 | `javelin.hotkey` | 전역 단축키 조합 | `src/hooks/useHotkey.ts` |
 | `javelin.zoom` | 큰 글씨 여부 (`1` 또는 `1.25`) | `src/hooks/useZoom.ts` |
 | `javelin.alarms` | 예약된 독립 알람 목록 | `src/hooks/useAlarms.ts` |

@@ -54,6 +54,7 @@ export function useJournal(userId: string | undefined) {
   const [completed, setCompleted] = useState<Todo[]>([]);
   const [fromDate, setFromDate] = useState(() => addDays(todayStr, -INITIAL_PAST_DAYS));
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [oldestDate, setOldestDate] = useState<string | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -114,6 +115,7 @@ export function useJournal(userId: string | undefined) {
       const oldest = earliest.data[0]?.completed_at;
       setOldestDate(oldest ? completedLocalDate(oldest) : null);
       setIncomplete(inc.data as Todo[]);
+      setHasLoaded(true);
       // 창 포커스 갱신 중에 붙은 과거 페이지는 갱신 범위 바깥이다.
       setCompleted((prev) => [
         ...prev.filter((todo) => todo.completed_at && completedLocalDate(todo.completed_at) < from),
@@ -391,6 +393,7 @@ export function useJournal(userId: string | undefined) {
 
   return {
     days,
+    loadedIncomplete: hasLoaded ? incomplete : null,
     loading,
     error,
     hasMoreHistory,

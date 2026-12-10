@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { User } from '@supabase/supabase-js';
 import { listen } from '@tauri-apps/api/event';
 import { useJournal } from '../hooks/useJournal';
+import { useTodayFocus } from '../hooks/useTodayFocus';
 import { useUpdater } from '../hooks/useUpdater';
 import { useWorkspace } from '../hooks/useWorkspace';
 import { useTrayMenu } from '../hooks/useTrayMenu';
@@ -33,6 +34,7 @@ interface Props {
 export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const {
     days,
+    loadedIncomplete,
     loading,
     error,
     hasMoreHistory,
@@ -62,6 +64,10 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const autostart = useAutostart();
   const narrow = useNarrowScreen();
   const { context, setContext, view, setView } = useWorkspace();
+  const { ids: todayFocusIds, toggleFocus } = useTodayFocus(user.id, context, todayStr, loadedIncomplete);
+  const focusScope = `${context}:${todayStr}`;
+  const [focusOnlyScope, setFocusOnlyScope] = useState<string | null>(null);
+  const focusOnly = focusOnlyScope === focusScope;
   // 개인정보의 열쇠는 여기서 들고 있는다 — PersonalInfoView 는 탭을 벗어나면 언마운트되므로
   // 거기에 두면 '앱 켠 뒤 한 번'이 아니라 '탭 열 때마다'가 된다
   const personal = usePersonalInfo(user.id, context);
@@ -101,7 +107,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   }, [refetch]);
 
   useEffect(() => {
-    if (loading || view !== 'todos' || !hasMoreHistory || loadingHistory || historyError) return;
+    if (loading || view !== 'todos' || focusOnly || !hasMoreHistory || loadingHistory || historyError) return;
     const root = scrollRef.current;
     const el = sentinelRef.current;
     if (!root || !el) return;
@@ -113,7 +119,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     );
     obs.observe(el);
     return () => obs.disconnect();
-  }, [view, loading, hasMoreHistory, loadingHistory, historyError, loadMore]);
+  }, [view, loading, focusOnly, hasMoreHistory, loadingHistory, historyError, loadMore]);
 
   const scrollToToday = useCallback(() => {
     const today = dayRefs.current.get(todayStr);
@@ -129,12 +135,18 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   }
 
   function handleContextChange(next: Context) {
-    if (next !== context) clearEditorFocusRequest();
+    if (next !== context) {
+      clearEditorFocusRequest();
+      setFocusOnlyScope(null);
+    }
     setContext(next);
   }
 
   function handleViewChange(next: View) {
-    if (next !== view) clearEditorFocusRequest();
+    if (next !== view) {
+      clearEditorFocusRequest();
+      setFocusOnlyScope(null);
+    }
     setView(next);
   }
 
@@ -142,6 +154,11 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     clearEditorFocusRequest();
     scrollToToday();
     todayHeadingRef.current?.focus({ preventScroll: true });
+  }
+
+  function handleTodayFocus() {
+    clearEditorFocusRequest();
+    setFocusOnlyScope(focusOnly ? null : focusScope);
   }
 
   useLayoutEffect(() => {
@@ -158,8 +175,9 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   }, [loading]);
 
   useLayoutEffect(() => {
-    if (loading || view !== 'todos' || !firstDay) {
+    if (loading || view !== 'todos' || focusOnly || !firstDay) {
       lastJournal.current = null;
+      if (focusOnly) scrollToToday();
       return;
     }
     const sc = scrollRef.current;
@@ -176,7 +194,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       if (anchor) sc.scrollTop += anchor.getBoundingClientRect().top - marker.getBoundingClientRect().bottom;
     }
     lastJournal.current = { context, today: todayStr, firstDay };
-  }, [context, view, loading, todayStr, firstDay, scrollToToday]);
+  }, [context, view, loading, focusOnly, todayStr, firstDay, scrollToToday]);
 
   // 공간별 필터: 날짜 섹션은 그대로 두고 항목만 현재 공간(업무/일상)으로 거른다.
   const visibleDays = useMemo(
@@ -216,7 +234,11 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
     try {
       const id = await add(context, afterId);
       // 저장 중 오늘로 이동하거나 공간을 바꾸면 이전 입력이 초점을 되가져가지 않는다.
-      if (id && request === focusRequest.current) setFocusId(id);
+      if (id && request === focusRequest.current) {
+        // 새 할 일은 전체 목록에서 바로 편집할 수 있게 한다.
+        setFocusOnlyScope(null);
+        setFocusId(id);
+      }
     } finally {
       addPending.current.delete(context);
     }
@@ -321,6 +343,9 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
           <div className="border-b border-border">
             <div className="mx-auto flex max-w-2xl justify-end gap-2 px-6 py-1">
               <Button onClick={handleToday}>오늘로</Button>
+              <Button onClick={handleTodayFocus} selected={focusOnly} aria-pressed={focusOnly}>
+                오늘 집중
+              </Button>
               <Button onClick={handleAdd}>할 일 추가</Button>
             </div>
           </div>
@@ -340,19 +365,23 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
         <PersonalInfoView key={user.id} scope={context} {...personal} />
       ) : (
       <div className="flex flex-col">
-        <div className="flex h-8 items-center gap-2 text-xs text-muted-foreground">
-          {loadingHistory && <span role="status">과거 기록 불러오는 중…</span>}
-          {historyError && (
-            <>
-              <span role="status">과거 기록을 불러오지 못했어요.</span>
-              <button type="button" className="text-foreground underline" onClick={() => void loadMore()}>
-                다시 시도
-              </button>
-            </>
-          )}
-        </div>
-        <div ref={sentinelRef} className="h-px" />
-        {visibleDays.map((section) => (
+        {!focusOnly && (
+          <>
+            <div className="flex h-8 items-center gap-2 text-xs text-muted-foreground">
+              {loadingHistory && <span role="status">과거 기록 불러오는 중…</span>}
+              {historyError && (
+                <>
+                  <span role="status">과거 기록을 불러오지 못했어요.</span>
+                  <button type="button" className="text-foreground underline" onClick={() => void loadMore()}>
+                    다시 시도
+                  </button>
+                </>
+              )}
+            </div>
+            <div ref={sentinelRef} className="h-px" />
+          </>
+        )}
+        {visibleDays.filter((section) => !focusOnly || section.dateStr === todayStr).map((section) => (
             <DaySection
               // 자정에도 오늘 섹션의 편집기와 마감 목록 상태를 이어간다.
               key={section.dateStr === todayStr ? 'today' : section.dateStr}
@@ -365,6 +394,9 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
               isToday={section.dateStr === todayStr}
               todayStr={todayStr}
               focusId={focusId}
+              todayFocus={section.dateStr === todayStr
+                ? { ids: todayFocusIds, only: focusOnly, onToggle: toggleFocus }
+                : undefined}
               onAdd={handleAdd}
               onToggle={toggle}
               onDelete={remove}
