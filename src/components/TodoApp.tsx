@@ -18,7 +18,7 @@ import type { Context, View } from '../lib/category';
 import { nextReminderAt } from '../lib/date';
 import { DaySection } from './DaySection';
 import { CalendarView } from './CalendarView';
-import { CompletedSearch } from './CompletedSearch';
+import { QuickFind } from './QuickFind';
 import { PersonalInfoView } from './PersonalInfoView';
 import { SideNav, MobileTopBar, MobileTabBar } from './Navigation';
 import { LoadingScreen } from './LoadingScreen';
@@ -260,7 +260,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   if (loading) return <LoadingScreen />;
 
   const searchAction = view === 'todos'
-    ? <CompletedSearch key={`${user.id}:${context}`} context={context} />
+    ? <QuickFind key={`${user.id}:${context}`} context={context} items={todayOpen} narrow={narrow} onOpen={clearEditorFocusRequest} />
     : null;
 
   return (
