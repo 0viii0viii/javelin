@@ -3,15 +3,16 @@ import ReactDOM from 'react-dom/client';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { emit } from '@tauri-apps/api/event';
 import { supabase } from './lib/supabase';
-import { addDays, localTodayStr } from './lib/date';
+import { addDays, localTodayStr, strToDate } from './lib/date';
 import { CONTEXT_KEY, CONTEXT_LABEL, normalizeContext, type Context } from './lib/category';
 import { applyZoom, readZoom } from './hooks/useZoom';
 import { applyStoredTheme } from './lib/theme';
 import { QUICK_TODO_ADDED_EVENT } from './lib/platform';
+import { quickDueSuggestion } from './lib/quickDue';
 import './quick.css';
 
 type State = 'idle' | 'saving' | 'done' | 'error';
-type Due = 'today' | 'tomorrow' | null;
+type Due = 'today' | 'tomorrow' | { date: string; referenceDay: string } | null;
 
 const DUE_OPTIONS = [
   { value: 'today', label: '오늘' },
@@ -57,16 +58,30 @@ function QuickAdd() {
   const [state, setState] = useState<State>('idle');
   const [msg, setMsg] = useState('');
   const [due, setDue] = useState<Due>(null);
+  const [today, setToday] = useState(() => localTodayStr());
+  const [composing, setComposing] = useState(false);
+  const compositionRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const dueRef = useRef<HTMLDivElement>(null);
 
   const dismiss = useCallback(() => {
     setText('');
     setDue(null);
+    compositionRef.current = false;
+    setComposing(false);
     setState('idle');
     setMsg('');
     void getCurrentWindow().hide();
   }, []);
+
+  useEffect(() => {
+    const midnight = strToDate(addDays(today, 1));
+    const timer = window.setTimeout(
+      () => setToday(localTodayStr()),
+      Math.max(0, midnight.getTime() - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [today]);
 
   // 메인 창에서 정한 배율·테마를 그대로 따른다
   useEffect(() => {
@@ -87,6 +102,7 @@ function QuickAdd() {
     void w
       .onFocusChanged(({ payload: focused }) => {
         if (focused) {
+          setToday(localTodayStr());
           // 창은 숨겨뒀다 재사용한다 — 그 사이 메인 창에서 바뀐 값을 다시 읽는다.
           // 배율이 빠져 있어서 창을 만든 순간의 값에 얼어 있었다(테마·공간만 갱신됐다).
           if (!inputRef.current?.value) setContext(normalizeContext(localStorage.getItem(CONTEXT_KEY)));
@@ -127,7 +143,7 @@ function QuickAdd() {
       const { error } = await supabase.from('todos').insert({
         content: `<p>${content.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]!)}</p>`,
         target_date: today,
-        due_date: due === 'tomorrow' ? addDays(today, 1) : due === 'today' ? today : null,
+        due_date: due === 'tomorrow' ? addDays(today, 1) : due === 'today' ? today : due?.date ?? null,
         sort_order: (last?.[0]?.sort_order ?? -1) + 1,
         category: context,
       });
@@ -144,6 +160,24 @@ function QuickAdd() {
   }
 
   const locked = state === 'saving' || state === 'done';
+  const suggestion = composing ? null : quickDueSuggestion(text, today);
+  const tomorrow = addDays(today, 1);
+  const applied = typeof due === 'object' ? due : null;
+  const appliedDate = applied?.date;
+  const extraDate = appliedDate ?? suggestion;
+
+  function updateText(value: string) {
+    setText(value);
+    if (state === 'error') setState('idle');
+    if (!compositionRef.current && applied && quickDueSuggestion(value, applied.referenceDay) !== applied.date) {
+      setDue(null);
+    }
+  }
+
+  function selectDue(value: Due) {
+    setDue(value);
+    inputRef.current?.focus();
+  }
 
   return (
     <div className={`quick-wrap ctx-${context}`}>
@@ -161,13 +195,19 @@ function QuickAdd() {
           spellCheck={false}
           autoFocus
           readOnly={locked}
-          onChange={(e) => {
-            setText(e.target.value);
-            if (state === 'error') setState('idle');
+          onChange={(e) => updateText(e.target.value)}
+          onCompositionStart={() => {
+            compositionRef.current = true;
+            setComposing(true);
+          }}
+          onCompositionEnd={(e) => {
+            compositionRef.current = false;
+            setComposing(false);
+            updateText(e.currentTarget.value);
           }}
           onKeyDown={(e) => {
             // 조합 중 방향키는 후보 이동에 쓰이고, WebKit은 확정 Enter에서 229를 보낼 수 있다.
-            if (e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
+            if (compositionRef.current || e.nativeEvent.isComposing || e.nativeEvent.keyCode === 229) return;
             if (e.key === 'Enter') {
               e.preventDefault();
               void save();
@@ -182,6 +222,7 @@ function QuickAdd() {
               e.preventDefault();
               const group = dueRef.current;
               (group?.querySelector<HTMLButtonElement>('[aria-pressed="true"]') ??
+                group?.querySelector<HTMLButtonElement>('[data-suggested]') ??
                 group?.querySelector('button'))?.focus();
             }
           }}
@@ -197,33 +238,48 @@ function QuickAdd() {
           onKeyDown={(e) => {
             if (e.key === 'Escape') {
               e.preventDefault();
-              dismiss();
+              if (!locked) dismiss();
             } else if (e.key === 'ArrowUp') {
               e.preventDefault();
               inputRef.current?.focus();
             } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
               e.preventDefault();
-              const buttons = e.currentTarget.querySelectorAll('button');
-              const button = e.key === 'ArrowLeft' ? buttons[0] : buttons[1];
-              button?.focus();
+              const buttons = Array.from(e.currentTarget.querySelectorAll('button'));
+              const index = buttons.indexOf(e.target as HTMLButtonElement);
+              const next = index + (e.key === 'ArrowLeft' ? -1 : 1);
+              buttons[next]?.focus();
             }
           }}
         >
           <span aria-hidden="true">마감</span>
-          {DUE_OPTIONS.map(({ value, label }) => (
+          {DUE_OPTIONS.map(({ value, label }) => {
+            const date = value === 'today' ? today : tomorrow;
+            const pressed = due === value || appliedDate === date;
+            const suggested = suggestion === date && !appliedDate;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={pressed}
+                data-suggested={suggested || undefined}
+                disabled={locked}
+                onClick={() => selectDue(pressed ? null : suggested ? { date, referenceDay: today } : value)}
+              >
+                {label}{suggested && !pressed ? ` · ${date} 제안` : ''}
+              </button>
+            );
+          })}
+          {extraDate && extraDate !== today && extraDate !== tomorrow && (
             <button
-              key={value}
               type="button"
-              aria-pressed={due === value}
+              aria-pressed={!!appliedDate}
+              data-suggested={!appliedDate || undefined}
               disabled={locked}
-              onClick={() => {
-                setDue((current) => (current === value ? null : value));
-                inputRef.current?.focus();
-              }}
+              onClick={() => selectDue(appliedDate ? null : { date: extraDate, referenceDay: today })}
             >
-              {label}
+              {extraDate}{!appliedDate && ' 제안'}
             </button>
-          ))}
+          )}
         </div>
         <span
           className={`quick-hint${state === 'error' ? ' bad' : ''}`}
