@@ -142,6 +142,18 @@ function blockText(el: Element): string {
     .trim();
 }
 
+export function normalizeSearchText(text: string) {
+  return text.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+export function todoSearchFields(html: string) {
+  const root = parse(toChecklist(html));
+  const title = root.firstElementChild ? blockText(root.firstElementChild) : '';
+  const list = root.querySelector(`:scope > ${TASK_LIST}`);
+  const checklist = Array.from(list?.children ?? [], blockText).filter(Boolean);
+  return { title, checklist };
+}
+
 /** 복사용 평문 — 제목 아래에 하위 항목을 `- [ ] …` 로 편다. */
 export function toPlainText(html: string): string {
   const root = parse(html);

@@ -1,19 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useCompletedHistory } from '../hooks/useCompletedHistory';
-import { CONTEXT_LABEL, type Context } from '../lib/category';
+import type { Context } from '../lib/category';
 import { dateToStr, dayLabel } from '../lib/date';
-import { toChecklist, toPlainText } from '../lib/html';
+import { normalizeSearchText, toChecklist, toPlainText } from '../lib/html';
 import { Button } from './ui/button';
-import { Sheet, SheetClose, SheetContent, SheetTrigger } from './ui/sheet';
 
 interface Entry {
   id: string;
   text: string;
   searchable: string;
-}
-
-function normalize(text: string) {
-  return text.normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
 function CompletedEntry({ text }: { text: string }) {
@@ -41,11 +36,18 @@ function CompletedEntry({ text }: { text: string }) {
   );
 }
 
-function CompletedSearchBody({ context }: { context: Context }) {
+export function CompletedSearch({
+  context,
+  needle,
+  previewDate,
+  setPreviewDate,
+}: {
+  context: Context;
+  needle: string;
+  previewDate: string | null;
+  setPreviewDate: (date: string | null) => void;
+}) {
   const { history, retry } = useCompletedHistory(context);
-  const [query, setQuery] = useState('');
-  const [previewDate, setPreviewDate] = useState<string | null>(null);
-  const needle = normalize(query);
 
   const byDate = useMemo(() => {
     const days = new Map<string, Entry[]>();
@@ -55,7 +57,7 @@ function CompletedSearchBody({ context }: { context: Context }) {
       if (!text) continue;
       const date = dateToStr(new Date(record.completed_at));
       const entries = days.get(date) ?? [];
-      entries.push({ id: record.id, text, searchable: normalize(text.replace(/^- \[[ x]\] /gm, '')) });
+      entries.push({ id: record.id, text, searchable: normalizeSearchText(text.replace(/^- \[[ x]\] /gm, '')) });
       days.set(date, entries);
     }
     return days;
@@ -69,19 +71,6 @@ function CompletedSearchBody({ context }: { context: Context }) {
 
   return (
     <>
-      <label className="mb-3 block">
-        <span className="sr-only">완료 기록 검색어</span>
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setPreviewDate(null);
-          }}
-          placeholder="제목이나 체크리스트로 검색"
-          className="w-full border border-input bg-background px-3 py-2 text-sm placeholder:text-faint"
-        />
-      </label>
       {history.status === 'loading' && <p role="status" className="text-sm text-muted-foreground">불러오는 중…</p>}
       {history.status === 'error' && (
         <div className="flex items-center justify-between gap-2">
@@ -118,27 +107,5 @@ function CompletedSearchBody({ context }: { context: Context }) {
         );
       })}
     </>
-  );
-}
-
-/** 호출부에서 계정·공간을 key 로 줘서 조회 중 전환해도 검색과 미리보기를 함께 폐기한다. */
-export function CompletedSearch({ context }: { context: Context }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button className="min-h-8 text-xs">완료 기록 검색</Button>
-      </SheetTrigger>
-      <SheetContent title="완료 기록 검색" className="mx-auto max-w-2xl">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-md font-semibold">완료 기록 검색</h2>
-            <p className="text-xs text-muted-foreground">{CONTEXT_LABEL[context]} · 최근 30일</p>
-          </div>
-          <SheetClose asChild><Button>닫기</Button></SheetClose>
-        </div>
-        {open && <CompletedSearchBody context={context} />}
-      </SheetContent>
-    </Sheet>
   );
 }
