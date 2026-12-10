@@ -41,6 +41,8 @@ interface Props {
   index: number;
   editable: boolean;
   autoFocus: boolean;
+  isFocused?: boolean;
+  onFocusToggle?: (id: string) => void;
   onToggle: (todo: TodoView) => void;
   onDelete: (id: string) => void;
   onSave: (id: string, html: string) => void;
@@ -66,7 +68,7 @@ function handleLinkClick(e: MouseEvent<HTMLDivElement>) {
 }
 
 export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
-  { todo, index, editable, autoFocus, onToggle, onDelete, onSave, onRemind, onDue, onRepeat, onEnter, onEmptyBackspace, style, dragHandle },
+  { todo, index, editable, autoFocus, isFocused, onFocusToggle, onToggle, onDelete, onSave, onRemind, onDue, onRepeat, onEnter, onEmptyBackspace, style, dragHandle },
   ref,
 ) {
   const [copied, setCopied] = useState(false);
@@ -112,7 +114,9 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
   return (
     <li
       ref={ref}
-      className="group flex flex-wrap items-start gap-2.5 border-b border-border py-2.5"
+      id={editable ? `todo-${todo.id}` : undefined}
+      tabIndex={editable ? -1 : undefined}
+      className="group flex flex-wrap items-start gap-2.5 border-b border-border py-2.5 focus-visible:outline-1 focus-visible:outline-ring"
       style={{ '--i': index, ...style } as CSSProperties}
     >
       {dragHandle}
@@ -207,6 +211,23 @@ export const TodoItem = forwardRef<HTMLLIElement, Props>(function TodoItem(
           </Tooltip>
         )}
       </span>
+
+      {onFocusToggle && (
+        <Tooltip label={isFocused ? '오늘 집중에서 빼기' : '오늘 집중에 넣기'}>
+          <Button
+            variant="icon"
+            className="mt-0.5 aria-pressed:text-foreground max-sm:size-8"
+            aria-label="집중 항목"
+            aria-pressed={isFocused}
+            onClick={() => onFocusToggle(todo.id)}
+          >
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+              <circle cx="12" cy="12" r="8" />
+              <circle cx="12" cy="12" r="3" fill={isFocused ? 'currentColor' : 'none'} />
+            </svg>
+          </Button>
+        </Tooltip>
+      )}
 
       <span className="mt-0.5 flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
         {onRemind && onDue && onRepeat && !todo.done && (
@@ -482,7 +503,15 @@ function EditableBody({
 
   // 새로 만들어진 항목뿐 아니라 '지우고 위로 이동'한 경우에도 커서를 옮긴다
   useEffect(() => {
-    if (autoFocus && editor) editor.commands.focus('end');
+    if (!autoFocus || !editor) return;
+    editor.commands.focus('end', { scrollIntoView: false });
+    const frame = requestAnimationFrame(() => {
+      // 브라우저의 스크롤 여백을 적용해 새 입력이 모바일 하단 탭바에 가리지 않게 한다.
+      if (!editor.isDestroyed && editor.isFocused) {
+        editor.view.dom.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [autoFocus, editor]);
 
   useEffect(() => () => clearTimeout(timer.current), []);

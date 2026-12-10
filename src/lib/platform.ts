@@ -6,6 +6,9 @@
 export const isTauri =
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in (window as object);
 
+// Tauri 이벤트 이름은 마침표를 허용하지 않는다.
+export const QUICK_TODO_ADDED_EVENT = 'javelin:added';
+
 /**
  * macOS 데스크톱인지. 신호등 버튼 자리를 비울지 판단하는 데만 쓴다 —
  * `titleBarStyle: Overlay` 가 macOS 전용이라 Windows 는 기본 타이틀바가 그대로 남고 비울 자리도 없다.

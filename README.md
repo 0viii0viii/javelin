@@ -51,7 +51,7 @@ React 하나로 **Tauri 데스크톱**과 **PWA** 두 껍데기를 돌린다. �
 
 ## 개발
 
-요구: Node 20+, Rust(rustup).
+요구: Node 22.12+, Rust(rustup).
 
 ```bash
 npm install

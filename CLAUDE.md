@@ -25,7 +25,8 @@ npm run check      # 타입 + 규칙 가드 + 데스크톱 빌드 + 웹 빌드
 ```
 
 개별로 돌릴 때: `npx tsc --noEmit` · `npm run guard` · `npm run build` · `npm run build:web`.
-자동화 테스트는 없다. 위 넷이 검증의 전부다.
+개인정보 카드 변경은 `npm run test:cards` 로 검증한다. 브라우저는 처음 한 번
+`npx playwright install chromium` 으로 준비한다. 카드는 더미 데이터로 만들고 Supabase 요청은 브라우저에서 가로챈다.
 
 # 배포
 
@@ -187,7 +188,7 @@ Tailwind 기본 스케일을 **지워뒀다** — `rounded-lg`·`shadow-sm`·`bg
 
 # 환경
 
-- Node 20+, Rust(rustup).
+- Node 22.12+, Rust(rustup).
 - `.env` 는 git 제외. `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` 만 넣는다.
 - **anon key 는 클라이언트에 있어도 안전하다** (공개용). `service_role` 키는 절대 넣지 않는다.
 - 스키마 기준은 `supabase/schema.sql` 하나다. 마이그레이션 도구를 쓰지 않으므로

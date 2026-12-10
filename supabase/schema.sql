@@ -42,6 +42,148 @@ create policy "delete own" on public.todos
 -- 조회 성능 --------------------------------------------------------------
 create index if not exists todos_user_idx on public.todos (user_id, done, target_date);
 
+-- 반복 회차 전환 (기존 DB 에는 이 트랜잭션만 실행할 수 있다) -----------------------
+begin;
+
+alter table public.todos
+  add column if not exists routine_previous_id uuid,
+  add column if not exists routine_completed_once boolean not null default false;
+
+-- 이전 버전의 완료 행에는 후속 회차 ID가 없다. 제목 등으로 추정하면 동명 루틴을
+-- 합칠 수 있으므로, 완료 이력만 보존하고 기존 미완료 행은 각자 독립 회차로 둔다.
+update public.todos
+set routine_completed_once = true
+where done and repeat is not null and not routine_completed_once;
+
+-- 원본 삭제 후에도 회차의 식별자를 보존한다. 각 원본은 후속 행을 최대 하나 가질 수 있다.
+create unique index if not exists todos_routine_previous_idx
+  on public.todos (user_id, routine_previous_id)
+  where routine_previous_id is not null;
+
+create or replace function public.preserve_routine_history()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  new.routine_previous_id := old.routine_previous_id;
+  -- 후속 회차를 삭제하거나 원본을 다시 열어도 최초 완료 이력은 유지한다.
+  -- RPC 출시 전에 구버전 앱이 직접 완료한 경우도 같은 이력으로 처리한다.
+  new.routine_completed_once := old.routine_completed_once
+    or (old.done and old.repeat is not null)
+    or (new.done and new.repeat is not null);
+  return new;
+end;
+$$;
+
+revoke execute on function public.preserve_routine_history() from public, anon, authenticated;
+
+drop trigger if exists todos_preserve_routine_history on public.todos;
+create trigger todos_preserve_routine_history
+  before update of done, repeat, routine_previous_id, routine_completed_once on public.todos
+  for each row execute function public.preserve_routine_history();
+
+create or replace function public.set_todo_completion(
+  p_id uuid,
+  p_done boolean,
+  p_local_today date,
+  p_source_content text,
+  p_next_content text
+)
+returns void
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  source public.todos%rowtype;
+  next_day date;
+  first_month date;
+  next_month date;
+  monthly_day integer;
+begin
+  -- 같은 원본의 완료/해제 요청을 직렬화한다. 기존 SELECT/UPDATE/INSERT RLS를 적용한다.
+  select * into source
+  from public.todos
+  where id = p_id and user_id = (select auth.uid())
+  for update;
+  if not found then
+    raise exception 'Todo not found' using errcode = 'PT404';
+  end if;
+  if source.done = p_done then
+    return;
+  end if;
+
+  update public.todos
+  set done = p_done, completed_at = case when p_done then statement_timestamp() end
+  where id = p_id;
+
+  if not p_done or source.repeat is null or source.routine_completed_once then
+    return;
+  end if;
+
+  -- 체크리스트는 브라우저 DOM으로 풀기 때문에 변환에 쓴 본문이 최신인지 확인한다.
+  if source.content is distinct from p_source_content then
+    raise exception 'Todo content changed during completion' using errcode = 'PT409';
+  end if;
+  if p_local_today is null or not isfinite(p_local_today) then
+    raise exception 'A local completion date is required' using errcode = '22023';
+  end if;
+
+  case source.repeat
+    when 'daily' then
+      next_day := greatest(source.target_date, p_local_today) + 1;
+    when 'weekdays' then
+      next_day := greatest(source.target_date, p_local_today) + 1;
+      next_day := next_day + case extract(isodow from next_day)
+        when 6 then 2 when 7 then 1 else 0 end;
+    when 'weekly' then
+      next_day := source.target_date + (greatest(p_local_today - source.target_date, 0) / 7 + 1) * 7;
+    when 'monthly' then
+      first_month := (date_trunc('month', source.target_date::timestamp) + interval '1 month')::date;
+      next_month := greatest(first_month, date_trunc('month', p_local_today::timestamp)::date);
+
+      -- 한 번 줄어든 일자는 이후에도 유지된다. 연속한 두 해의 2월 중 적어도
+      -- 하나는 28일까지이므로, 처음 24개월 이후에는 일자가 더 줄어들지 않는다.
+      select least(
+        extract(day from source.target_date)::integer,
+        min(extract(day from month_start + interval '1 month - 1 day')::integer)
+      )
+      into monthly_day
+      from generate_series(
+        first_month::timestamp,
+        least(next_month::timestamp, first_month + interval '23 months'),
+        interval '1 month'
+      ) as months(month_start);
+
+      next_day := next_month + monthly_day - 1;
+      if next_day <= p_local_today then
+        next_month := (next_month + interval '1 month')::date;
+        next_day := next_month + least(
+          monthly_day,
+          extract(day from next_month + interval '1 month - 1 day')::integer
+        ) - 1;
+      end if;
+  end case;
+
+  insert into public.todos (routine_previous_id, content, target_date, sort_order, category, repeat, due_date)
+  values (
+    source.id, p_next_content, next_day, source.sort_order, source.category, source.repeat,
+    case when source.due_date is not null then next_day end
+  );
+end;
+$$;
+
+revoke execute on function public.set_todo_completion(uuid, boolean, date, text, text)
+  from public, anon, authenticated;
+grant execute on function public.set_todo_completion(uuid, boolean, date, text, text)
+  to authenticated;
+
+notify pgrst, 'reload schema';
+commit;
+-- 반복 회차 전환 끝 --------------------------------------------------------
+
 
 -- 일정 (캘린더 — 기념일·약속) --------------------------------------------------
 -- 할 일과 따로 두는 이유: 일정엔 완료·이월 개념이 없고, 기념일은 매년 돌아오며

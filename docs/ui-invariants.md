@@ -28,17 +28,11 @@
 - 스크롤은 `TodoApp` 의 바깥 div(`scrollRef`, `h-dvh overflow-y-auto`) **하나**가 맡는다.
 - TodoApp 밖에서 넘칠 수 있는 화면(로그인)은 자기 `h-dvh overflow-y-auto` 컨테이너를 가진다.
 
-`TodoApp` 의 스크롤 로직 네 곳이 전부 `scrollRef` 를 잰다:
+저널이 화면에 붙으면 `IntersectionObserver` 는 `scrollRef` 안에서 과거 조회 지점을 감지한다.
+새 날짜가 앞에 붙으면 직전 첫 날짜가 밀린 만큼 같은 컨테이너의 `scrollTop` 을 보정한다.
+최초 진입과 공간·뷰 전환에서는 오늘 섹션을 상단 고정 헤더 바로 아래에 맞춘다.
 
-```ts
-scrollRef.current.scrollHeight          // 과거 로드 후 높이 보정
-scrollRef.current.scrollTop += diff     // 늘어난 만큼 밀어 위치 유지
-scrollRef.current.scrollTop = …Height   // 최초 진입 시 맨 아래(오늘)로
-el.scrollIntoView({ block: 'start' })   // '오늘' 섹션으로 점프 (조상 컨테이너를 스크롤한다)
-```
-
-이 넷을 `window`/`documentElement` 기준으로 되돌리거나, 본문에 **두 번째** overflow
-컨테이너를 만들면 전부 조용히 무력화된다. 에러도 안 난다 — 그냥 안 움직인다.
+본문에 두 번째 스크롤 컨테이너를 두거나 문서 스크롤을 쓰면 조회 감지와 위치 보정이 어긋난다.
 
 - 무한 스크롤(위로 과거 로드)이 안 걸리거나, 걸려도 스크롤 위치가 튄다
 - 첫 진입 시 '오늘'이 아니라 맨 과거가 보인다

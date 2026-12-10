@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
-import { addDays, dateToStr, dayStartISO, localTodayStr, nextOccurrence } from '../lib/date';
+import { addDays, dateToStr, dayStartISO, localTodayStr, strToDate } from '../lib/date';
 import { resetChecklist } from '../lib/html';
 import type { Category, RepeatRule, Todo, TodoView } from '../lib/types';
+import { useWindowFocus } from './useWindowFocus';
 
 export interface DaySection {
   dateStr: string;
@@ -11,10 +12,56 @@ export interface DaySection {
 
 const INITIAL_PAST_DAYS = 10;
 const LOAD_STEP_DAYS = 14;
+const QUERY_PAGE_SIZE = 500;
 
 /** completed_at(ISO) → 로컬 YYYY-MM-DD. */
 function completedLocalDate(iso: string): string {
   return dateToStr(new Date(iso));
+}
+
+async function readIncomplete(signal: AbortSignal): Promise<Todo[]> {
+  const rows: Todo[] = [];
+  for (;;) {
+    const query = supabase.from('todos').select('*').eq('done', false);
+    const last = rows[rows.length - 1];
+    if (last) {
+      query.or(`created_at.gt.${last.created_at},and(created_at.eq.${last.created_at},id.gt.${last.id})`);
+    }
+    // 드래그로 바뀌는 sort_order 대신 생성 시각과 ID로 페이지 경계를 고정한다.
+    const { data } = await query
+      .order('created_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(QUERY_PAGE_SIZE)
+      .abortSignal(signal)
+      .throwOnError();
+    // 서버 제한이 요청한 limit보다 낮을 수 있다. 빈 응답까지 읽고 같은 순번은 생성순으로 유지한다.
+    if (data.length === 0) return rows.sort((a, b) => a.sort_order - b.sort_order);
+    rows.push(...data);
+  }
+}
+
+async function readCompleted(from: string, signal: AbortSignal, before?: string) {
+  const rows: Todo[] = [];
+  for (;;) {
+    const query = supabase.from('todos').select('*').eq('done', true).gte('completed_at', from);
+    if (before) query.lt('completed_at', before);
+    const last = rows[rows.length - 1];
+    if (last?.completed_at) {
+      // 앞쪽 항목이 다른 창에서 완료 해제돼도 다음 페이지가 밀리지 않게 한다.
+      query.or(
+        `completed_at.gt.${last.completed_at},and(completed_at.eq.${last.completed_at},id.gt.${last.id})`,
+      );
+    }
+    const { data } = await query
+      .order('completed_at', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(QUERY_PAGE_SIZE)
+      .abortSignal(signal)
+      .throwOnError();
+    // 서버가 요청한 limit보다 적게 반환해도 다음 커서가 있을 수 있다.
+    if (data.length === 0) return rows;
+    rows.push(...data);
+  }
 }
 
 /**
@@ -24,41 +71,85 @@ function completedLocalDate(iso: string): string {
  * - 과거로 무한 스크롤(loadMore)하며 완료분을 더 불러온다.
  */
 export function useJournal(userId: string | undefined) {
-  const todayStr = localTodayStr();
+  const [todayStr, setTodayStr] = useState(localTodayStr);
   const [incomplete, setIncomplete] = useState<Todo[]>([]);
   const [completed, setCompleted] = useState<Todo[]>([]);
   const [fromDate, setFromDate] = useState(() => addDays(todayStr, -INITIAL_PAST_DAYS));
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [oldestDate, setOldestDate] = useState<string | null>(null);
+  const [loadingHistory, setLoadingHistory] = useState(false);
+  const [historyError, setHistoryError] = useState(false);
+  const loadedFrom = useRef(fromDate);
+  const historyPending = useRef(false);
+  const readSignal = useRef<AbortSignal | null>(null);
+  const refreshVersion = useRef(0);
+
+  const midnightTimer = useRef<number | undefined>(undefined);
+
+  const syncLocalDay = useCallback(function syncLocalDay() {
+    window.clearTimeout(midnightTimer.current);
+    const now = new Date();
+    const today = localTodayStr(now);
+    setTodayStr(today);
+    // 일광 절약 시간으로 하루 길이가 달라도 다음 로컬 자정에 갱신한다.
+    const midnight = strToDate(addDays(today, 1));
+    midnightTimer.current = window.setTimeout(syncLocalDay, midnight.getTime() - now.getTime());
+  }, []);
+
+  useEffect(() => {
+    syncLocalDay();
+    return () => window.clearTimeout(midnightTimer.current);
+  }, [syncLocalDay]);
+
+  const pendingSaves = useRef(new Map<string, Promise<boolean>>());
 
   const load = useCallback(async () => {
-    if (!userId) return;
+    const signal = readSignal.current;
+    if (!signal || signal.aborted) return;
+    const version = ++refreshVersion.current;
+    const from = loadedFrom.current;
+    const isCurrent = () => !signal.aborted && version === refreshVersion.current;
     setError(null);
 
-    const [inc, comp] = await Promise.all([
-      supabase
-        .from('todos')
-        .select('*')
-        .eq('done', false)
-        .order('sort_order', { ascending: true })
-        .order('created_at', { ascending: true }),
-      supabase
-        .from('todos')
-        .select('*')
-        .eq('done', true)
-        .gte('completed_at', dayStartISO(fromDate))
-        .order('completed_at', { ascending: true }),
-    ]);
-
-    if (inc.error || comp.error) {
-      setError((inc.error ?? comp.error)!.message);
-      setLoading(false);
-      return;
+    try {
+      const [inc, comp, earliest] = await Promise.all([
+        readIncomplete(signal),
+        readCompleted(dayStartISO(from), signal),
+        supabase
+          .from('todos')
+          .select('completed_at')
+          .eq('done', true)
+          .order('completed_at', { ascending: true })
+          .limit(1)
+          .abortSignal(signal)
+          .throwOnError(),
+      ]);
+      if (!isCurrent()) return;
+      const oldest = earliest.data[0]?.completed_at;
+      setOldestDate(oldest ? completedLocalDate(oldest) : null);
+      setIncomplete(inc);
+      setHasLoaded(true);
+      // 창 포커스 갱신 중에 붙은 과거 페이지는 갱신 범위 바깥이다.
+      setCompleted((prev) => [
+        ...prev.filter((todo) => todo.completed_at && completedLocalDate(todo.completed_at) < from),
+        ...comp,
+      ]);
+    } catch (error) {
+      if (isCurrent()) {
+        setError(error instanceof Error ? error.message : '할 일을 불러오지 못했어요.');
+      }
+    } finally {
+      if (isCurrent()) setLoading(false);
     }
-    setIncomplete(inc.data as Todo[]);
-    setCompleted(comp.data as Todo[]);
-    setLoading(false);
-  }, [userId, fromDate]);
+  }, []);
+
+  useWindowFocus(() => {
+    // 절전이나 백그라운드에서 자정 타이머가 늦어져도 복귀하면 바로 날짜를 맞춘다.
+    syncLocalDay();
+    void load();
+  });
 
   useEffect(() => {
     if (!userId) {
@@ -67,8 +158,11 @@ export function useJournal(userId: string | undefined) {
       setLoading(false);
       return;
     }
+    const controller = new AbortController();
+    readSignal.current = controller.signal;
     setLoading(true);
     void load();
+    return () => controller.abort();
   }, [userId, load]);
 
   // 날짜 섹션: 오늘 → fromDate 까지 (모든 날짜, 빈 날 포함해 연속)
@@ -106,9 +200,30 @@ export function useJournal(userId: string | undefined) {
     return sections.reverse();
   }, [incomplete, completed, fromDate, todayStr]);
 
-  const loadMore = useCallback(() => {
-    setFromDate((prev) => addDays(prev, -LOAD_STEP_DAYS));
-  }, []);
+  const hasMoreHistory = oldestDate !== null && oldestDate < fromDate;
+  const loadMore = useCallback(async () => {
+    const signal = readSignal.current;
+    if (!signal || signal.aborted || !oldestDate || oldestDate >= fromDate) return;
+    if (historyPending.current || loadedFrom.current !== fromDate) return;
+    historyPending.current = true;
+    setLoadingHistory(true);
+    setHistoryError(false);
+
+    const earlier = addDays(fromDate, -LOAD_STEP_DAYS);
+    const nextFrom = earlier < oldestDate ? oldestDate : earlier;
+    try {
+      const rows = await readCompleted(dayStartISO(nextFrom), signal, dayStartISO(fromDate));
+      if (signal.aborted) return;
+      loadedFrom.current = nextFrom;
+      setCompleted((prev) => [...rows, ...prev]);
+      setFromDate(nextFrom);
+    } catch {
+      if (!signal.aborted) setHistoryError(true);
+    } finally {
+      historyPending.current = false;
+      if (!signal.aborted) setLoadingHistory(false);
+    }
+  }, [fromDate, oldestDate]);
 
   // ---- 변경 작업 ----
   /**
@@ -118,20 +233,23 @@ export function useJournal(userId: string | undefined) {
   const add = useCallback(
     async (category: Category, afterId?: string): Promise<string | undefined> => {
       if (!userId) return;
-      const idx = afterId ? incomplete.findIndex((t) => t.id === afterId) : -1;
+      setError(null);
+      // 두 공간에서 동시에 추가해도 서로의 순서를 밀지 않는다.
+      const items = incomplete.filter((t) => t.category === category);
+      const idx = afterId ? items.findIndex((t) => t.id === afterId) : -1;
       const nextOrder =
         idx === -1
-          ? incomplete.reduce((m, t) => Math.max(m, t.sort_order + 1), 0)
-          : incomplete[idx].sort_order + 1;
+          ? items.reduce((m, t) => Math.max(m, t.sort_order + 1), 0)
+          : items[idx].sort_order + 1;
 
-      // 중간에 끼우는 경우에만 뒤쪽을 민다
-      if (idx !== -1) {
+      const shiftedOrders = new Map(
+        (idx === -1 ? [] : items.slice(idx + 1)).map((t) => [t.id, t.sort_order + 1]),
+      );
+      if (shiftedOrders.size > 0) {
         const shifted = await Promise.all(
-          incomplete
-            .slice(idx + 1)
-            .map((t) =>
-              supabase.from('todos').update({ sort_order: t.sort_order + 1 }).eq('id', t.id),
-            ),
+          [...shiftedOrders].map(([id, sort_order]) =>
+            supabase.from('todos').update({ sort_order }).eq('id', id),
+          ),
         );
         const failed = shifted.find((r) => r.error);
         if (failed?.error) {
@@ -149,71 +267,79 @@ export function useJournal(userId: string | undefined) {
         setError(error.message);
         return;
       }
-      await load();
-      return (data as Todo).id;
+      const created = data as Todo;
+      // 늦은 응답은 해당 항목만 반영해 다른 공간의 추가와 편집 내용을 보존한다.
+      setIncomplete((prev) => {
+        const next = prev.map((t) => {
+          const sortOrder = shiftedOrders.get(t.id);
+          return sortOrder === undefined ? t : { ...t, sort_order: sortOrder };
+        });
+        if (!next.some((t) => t.id === created.id)) next.push(created);
+        return next.sort(
+          (a, b) => a.sort_order - b.sort_order || Date.parse(a.created_at) - Date.parse(b.created_at),
+        );
+      });
+      return created.id;
     },
-    [userId, todayStr, load, incomplete],
+    [userId, todayStr, incomplete],
   );
+
+  // 후속 회차가 복사하는 필드는 같은 행의 완료 요청보다 먼저 저장한다.
+  const saveRoutineFields = useCallback(async (
+    id: string,
+    patch: Partial<Pick<Todo, 'category' | 'content' | 'due_date' | 'repeat'>>,
+  ) => {
+    const saves = pendingSaves.current;
+    const save = (saves.get(id) ?? Promise.resolve()).then(async () => {
+      const { error } = await supabase.from('todos').update(patch).eq('id', id);
+      if (error) setError(error.message);
+      return !error;
+    });
+    saves.set(id, save);
+    await save;
+    if (saves.get(id) === save) saves.delete(id);
+  }, []);
 
   // 분류 변경 (업무 ↔ 일상) — 낙관적 갱신.
   const setCategory = useCallback(async (id: string, category: Category) => {
     setIncomplete((prev) => prev.map((t) => (t.id === id ? { ...t, category } : t)));
     setCompleted((prev) => prev.map((t) => (t.id === id ? { ...t, category } : t)));
-    const { error } = await supabase.from('todos').update({ category }).eq('id', id);
-    if (error) setError(error.message);
-  }, []);
+    await saveRoutineFields(id, { category });
+  }, [saveRoutineFields]);
 
   // 타이핑 저장 — refetch 하지 않음(커서 유지). 로컬 content 도 갱신.
   const updateContent = useCallback(async (id: string, content: string) => {
     setIncomplete((prev) => prev.map((t) => (t.id === id ? { ...t, content } : t)));
     setCompleted((prev) => prev.map((t) => (t.id === id ? { ...t, content } : t)));
-    const { error } = await supabase.from('todos').update({ content }).eq('id', id);
-    if (error) setError(error.message);
-  }, []);
+    await saveRoutineFields(id, { content });
+  }, [saveRoutineFields]);
 
   const toggle = useCallback(
     async (todo: TodoView) => {
-      const patch = todo.done
-        ? { done: false, completed_at: null }
-        : { done: true, completed_at: new Date().toISOString() };
-      const { error } = await supabase.from('todos').update(patch).eq('id', todo.id);
+      const complete = (content: string) => supabase.rpc('set_todo_completion', {
+        p_id: todo.id,
+        p_done: !todo.done,
+        p_local_today: localTodayStr(),
+        p_source_content: content,
+        p_next_content: todo.done ? null : resetChecklist(content),
+      });
+
+      // 체크박스를 눌러 에디터에서 포커스가 빠질 때 저장한 본문까지 다음 회차에 복사한다.
+      const save = todo.done ? undefined : pendingSaves.current.get(todo.id);
+      if (save && !(await save)) return;
+      let { error } = await complete(todo.content);
+      if (error?.code === 'PT409') {
+        const latest = await supabase.from('todos').select('content').eq('id', todo.id).single();
+        error = latest.error;
+        if (!error && latest.data) ({ error } = await complete(latest.data.content));
+      }
       if (error) {
         setError(error.message);
         return;
       }
-
-      // 반복 항목을 '완료'하면 다음 회차를 만들어 둔다 (해제할 때는 만들지 않는다).
-      if (!todo.done && todo.repeat) {
-        const next = nextOccurrence(todo.target_date, todo.repeat, todayStr);
-        // 오늘 체크해둔 하위 항목까지 그대로 넘어가면 내일 루틴이 이미 다 끝난 꼴이 된다
-        const nextContent = resetChecklist(todo.content);
-        // 완료 → 해제 → 완료를 반복해도 회차가 겹쳐 쌓이지 않게 먼저 확인한다
-        const { data: dup } = await supabase
-          .from('todos')
-          .select('id')
-          .eq('done', false)
-          .eq('target_date', next)
-          .eq('content', nextContent)
-          .eq('category', todo.category)
-          .limit(1);
-        if (dup?.length) {
-          await load();
-          return;
-        }
-        const { error: repeatError } = await supabase.from('todos').insert({
-          content: nextContent,
-          target_date: next,
-          sort_order: todo.sort_order,
-          category: todo.category,
-          repeat: todo.repeat,
-          due_date: todo.due_date ? next : null, // 마감일도 같이 밀어준다
-        });
-        if (repeatError) setError(repeatError.message);
-      }
-
       await load();
     },
-    [load, todayStr],
+    [load],
   );
 
   const remove = useCallback(
@@ -232,17 +358,15 @@ export function useJournal(userId: string | undefined) {
   const setDue = useCallback(async (id: string, due_date: string | null) => {
     setIncomplete((prev) => prev.map((t) => (t.id === id ? { ...t, due_date } : t)));
     setCompleted((prev) => prev.map((t) => (t.id === id ? { ...t, due_date } : t)));
-    const { error } = await supabase.from('todos').update({ due_date }).eq('id', id);
-    if (error) setError(error.message);
-  }, []);
+    await saveRoutineFields(id, { due_date });
+  }, [saveRoutineFields]);
 
   /** 반복 규칙 설정/해제. */
   const setRepeat = useCallback(async (id: string, repeat: RepeatRule | null) => {
     setIncomplete((prev) => prev.map((t) => (t.id === id ? { ...t, repeat } : t)));
     setCompleted((prev) => prev.map((t) => (t.id === id ? { ...t, repeat } : t)));
-    const { error } = await supabase.from('todos').update({ repeat }).eq('id', id);
-    if (error) setError(error.message);
-  }, []);
+    await saveRoutineFields(id, { repeat });
+  }, [saveRoutineFields]);
 
   /**
    * 알림 걸기/해제. remind_rule 을 주면 반복 알림이 되어 울린 뒤 다음 시각으로 넘어간다.
@@ -268,10 +392,13 @@ export function useJournal(userId: string | undefined) {
       let vi = 0;
       const newOrderIds = incomplete.map((t) => (visible.has(t.id) ? orderedVisibleIds[vi++] : t.id));
       const map = new Map(incomplete.map((t) => [t.id, t]));
-      const full = newOrderIds.map((id) => map.get(id)).filter(Boolean) as Todo[];
+      const ordered = newOrderIds.map((id) => map.get(id)).filter(Boolean) as Todo[];
+      const full = ordered.map((t, sort_order) => ({ ...t, sort_order }));
       setIncomplete(full);
       const results = await Promise.all(
-        full.map((t, i) => supabase.from('todos').update({ sort_order: i }).eq('id', t.id)),
+        full.map(({ id, sort_order }) =>
+          supabase.from('todos').update({ sort_order }).eq('id', id),
+        ),
       );
       const failed = results.find((r) => r.error);
       if (failed?.error) setError(failed.error.message);
@@ -281,8 +408,12 @@ export function useJournal(userId: string | undefined) {
 
   return {
     days,
+    loadedIncomplete: hasLoaded ? incomplete : null,
     loading,
     error,
+    hasMoreHistory,
+    loadingHistory,
+    historyError,
     todayStr,
     refetch: load,
     loadMore,

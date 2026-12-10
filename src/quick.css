@@ -1,4 +1,4 @@
-/* 전역 단축키로 뜨는 한 줄 입력창 (투명 배경 + 콘솔 바) */
+/* 전역 단축키로 뜨는 빠른 추가 창 (투명 배경 + 콘솔 바) */
 /* 별도 번들이라 theme.css 가 닿지 않는다 — 팔레트를 손으로 맞춰 둔다.
    data-theme 은 quick.tsx 가 localStorage 에서 읽어 건다. */
 :root {
@@ -38,16 +38,17 @@ body {
 #root {
   height: 100%;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   place-items: start center;
   padding: 8px;
 }
 
-/* 입력 바 + 찾은 것들. 창 높이는 결과 수에 맞춰 늘어난다 */
 .quick-wrap {
   width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  background: var(--bar);
+  border: 1px solid var(--line);
+  font-family: 'IBM Plex Sans KR', ui-sans-serif, system-ui, sans-serif;
+  animation: pop 0.14s ease;
 }
 
 .quick {
@@ -57,10 +58,6 @@ body {
   width: 100%;
   padding: 0 14px;
   height: 56px;
-  background: var(--bar);
-  border: 1px solid var(--line);
-  font-family: 'IBM Plex Sans KR', ui-sans-serif, system-ui, sans-serif;
-  animation: pop 0.14s ease;
 }
 
 /* translateY 로 띄우면 창에 여유가 없어 뜨는 동안 위쪽 4px 이 잘린다 — 투명도만 쓴다 */
@@ -117,10 +114,57 @@ body {
   outline: none;
 }
 
+.quick-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-height: 38px;
+  padding: 5px 14px;
+  border-top: 1px solid var(--line);
+}
+
+.quick-due {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.quick-due button {
+  min-height: 26px;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.quick-due button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--bar);
+}
+
+.quick-due button:focus-visible {
+  outline: 1px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.quick-due button:disabled {
+  cursor: default;
+}
+
 .quick-hint {
-  flex-shrink: 0;
-  font-family: 'IBM Plex Sans KR', ui-sans-serif, system-ui, sans-serif;
-  font-size: 10.5px;
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  font-size: 11px;
   color: var(--faint);
   white-space: nowrap;
 }

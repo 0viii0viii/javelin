@@ -2,20 +2,23 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { User } from '@supabase/supabase-js';
 import { listen } from '@tauri-apps/api/event';
 import { useJournal } from '../hooks/useJournal';
+import { useTodayFocus } from '../hooks/useTodayFocus';
 import { useUpdater } from '../hooks/useUpdater';
 import { useWorkspace } from '../hooks/useWorkspace';
 import { useTrayMenu } from '../hooks/useTrayMenu';
 import { useReminders } from '../hooks/useReminders';
 import { usePersonalInfo } from '../hooks/usePersonalInfo';
-import { useWindowFocus } from '../hooks/useWindowFocus';
 import { openQuickWindow, useHotkey } from '../hooks/useHotkey';
 import { useAlarms } from '../hooks/useAlarms';
 import { useZoom } from '../hooks/useZoom';
 import { useAutostart } from '../hooks/useAutostart';
-import { isTauri } from '../lib/platform';
+import { useNarrowScreen } from '../hooks/useNarrowScreen';
+import { isTauri, QUICK_TODO_ADDED_EVENT } from '../lib/platform';
+import type { Context, View } from '../lib/category';
 import { nextReminderAt } from '../lib/date';
 import { DaySection } from './DaySection';
 import { CalendarView } from './CalendarView';
+import { QuickFind } from './QuickFind';
 import { PersonalInfoView } from './PersonalInfoView';
 import { SideNav, MobileTopBar, MobileTabBar } from './Navigation';
 import { LoadingScreen } from './LoadingScreen';
@@ -31,8 +34,12 @@ interface Props {
 export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const {
     days,
+    loadedIncomplete,
     loading,
     error,
+    hasMoreHistory,
+    loadingHistory,
+    historyError,
     todayStr,
     refetch,
     loadMore,
@@ -55,84 +62,141 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   const alarmsApi = useAlarms();
   const zoomApi = useZoom();
   const autostart = useAutostart();
+  const narrow = useNarrowScreen();
   const { context, setContext, view, setView } = useWorkspace();
+  const { ids: todayFocusIds, toggleFocus, storageError: focusStorageError } = useTodayFocus(
+    user.id, context, todayStr, loadedIncomplete,
+  );
+  const focusScope = `${context}:${todayStr}`;
+  const [focusOnlyScope, setFocusOnlyScope] = useState<string | null>(null);
+  const focusOnly = focusOnlyScope === focusScope;
   // 개인정보의 열쇠는 여기서 들고 있는다 — PersonalInfoView 는 탭을 벗어나면 언마운트되므로
   // 거기에 두면 '앱 켠 뒤 한 번'이 아니라 '탭 열 때마다'가 된다
   const personal = usePersonalInfo(user.id, context);
   const [focusId, setFocusId] = useState<string | null>(null);
+  const addPending = useRef(new Set<Context>());
+  const focusRequest = useRef(0);
   const dayRefs = useRef(new Map<string, HTMLElement>());
+  const todayHeadingRef = useRef<HTMLHeadingElement>(null);
   /**
    * 저널의 스크롤 컨테이너. **문서가 아니라 이 요소가 스크롤한다.**
    * 문서 스크롤을 쓰던 시절, 모바일 브라우저가 스크롤 상태에 따라 툴바를 접었다 폈다 하며
    * 웹뷰 높이가 변해 하단 탭바가 화면에서 오르내렸다 — 뷰만 바꿔도 스크롤 위치가 달라져
    * 바가 움직였다. 내부 컨테이너는 문서를 안 움직이므로 툴바가 고정된다.
-   * 아래 스크롤 로직 4곳은 전부 이 ref 기준이다 — 문서 기준(window/documentElement)으로
-   * 되돌리면 넷이 조용히 죽는다 (docs/ui-invariants.md 1번).
+   * 과거 조회 감지와 위치 보정도 이 요소를 기준으로 한다 (docs/ui-invariants.md 1번).
    */
   const scrollRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLDivElement>(null);
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const didInit = useRef(false);
-  const loadingMore = useRef(false);
-  const prevHeight = useRef(0);
-
-  // 동기화: 창이 앞으로 나오면 다시 읽는다 (웹 이벤트 + Tauri 네이티브 포커스)
-  useWindowFocus(() => void refetch());
+  const lastJournal = useRef<{ context: typeof context; today: string; firstDay: string } | null>(null);
+  const firstDay = days[0]?.dateStr;
 
   // 빠른 추가 창에서 항목이 들어오면 바로 반영
   useEffect(() => {
     if (!isTauri) return;
+    let disposed = false;
     let unlisten: (() => void) | undefined;
-    void listen('javelin.added', () => void refetch()).then((fn) => {
-      unlisten = fn;
+    void listen(QUICK_TODO_ADDED_EVENT, () => {
+      if (!disposed) void refetch();
+    }).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
     });
-    return () => unlisten?.();
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }, [refetch]);
 
-  // 무한 스크롤: 맨 위 sentinel 이 보이면 과거 더 로드 (위로 스크롤)
   useEffect(() => {
+    if (loading || view !== 'todos' || focusOnly || !hasMoreHistory || loadingHistory || historyError) return;
+    const root = scrollRef.current;
     const el = sentinelRef.current;
-    if (!el) return;
+    if (!root || !el) return;
     const obs = new IntersectionObserver(
       (entries) => {
-        if (entries[0].isIntersecting && didInit.current && !loadingMore.current) {
-          loadingMore.current = true;
-          prevHeight.current = scrollRef.current?.scrollHeight ?? 0;
-          loadMore();
-        }
+        if (el.isConnected && entries.some((entry) => entry.isIntersecting)) void loadMore();
       },
-      { rootMargin: '300px' },
+      { root, rootMargin: '300px 0px 0px' },
     );
     obs.observe(el);
     return () => obs.disconnect();
-  }, [loadMore]);
+  }, [view, loading, focusOnly, hasMoreHistory, loadingHistory, historyError, loadMore]);
 
-  // 최초 로드 후 '오늘' 페이지 맨 위(날짜)로 정렬 — 페인트 전에 처리해 과거가 스치지 않게
-  useLayoutEffect(() => {
-    if (!didInit.current && !loading && days.length) {
-      const el = dayRefs.current.get(todayStr);
-      const sc = scrollRef.current;
-      if (el) el.scrollIntoView({ block: 'start' });
-      else if (sc) sc.scrollTop = sc.scrollHeight;
-      didInit.current = true;
-    }
-  }, [loading, days, todayStr]);
-
-  // 위로 과거를 더 불러오면 늘어난 높이만큼 보정해 스크롤 위치 유지
-  useLayoutEffect(() => {
+  const scrollToToday = useCallback(() => {
+    const today = dayRefs.current.get(todayStr);
     const sc = scrollRef.current;
-    if (loadingMore.current && sc) {
-      const diff = sc.scrollHeight - prevHeight.current;
-      if (diff > 0) sc.scrollTop += diff;
-      loadingMore.current = false;
-    }
-  }, [days]);
+    const header = headerRef.current;
+    if (!today || !sc || !header) return;
+    sc.scrollTop += today.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+  }, [todayStr]);
 
-  // 공간·뷰 전환 시 '오늘' 섹션을 맨 위로
-  useEffect(() => {
+  function clearEditorFocusRequest() {
+    focusRequest.current += 1;
+    setFocusId(null);
+  }
+
+  function handleContextChange(next: Context) {
+    if (next !== context) {
+      clearEditorFocusRequest();
+      setFocusOnlyScope(null);
+    }
+    setContext(next);
+  }
+
+  function handleViewChange(next: View) {
+    if (next !== view) {
+      clearEditorFocusRequest();
+      setFocusOnlyScope(null);
+    }
+    setView(next);
+  }
+
+  function handleToday() {
+    clearEditorFocusRequest();
+    scrollToToday();
+    todayHeadingRef.current?.focus({ preventScroll: true });
+  }
+
+  function handleTodayFocus() {
+    clearEditorFocusRequest();
+    setFocusOnlyScope(focusOnly ? null : focusScope);
+  }
+
+  useLayoutEffect(() => {
     if (loading) return;
-    const el = dayRefs.current.get(todayStr);
-    if (el) el.scrollIntoView({ block: 'start' });
-  }, [context, view, loading, todayStr]);
+    const sc = scrollRef.current;
+    const header = headerRef.current;
+    if (!sc || !header) return;
+    // 헤더 아래에 오늘이 정렬되려면 항목이 적어도 한 화면만큼 스크롤할 수 있어야 한다.
+    const measure = () => sc.style.setProperty('--journal-header-height', `${header.offsetHeight}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [loading]);
+
+  useLayoutEffect(() => {
+    if (loading || view !== 'todos' || focusOnly || !firstDay) {
+      lastJournal.current = null;
+      if (focusOnly) scrollToToday();
+      return;
+    }
+    const sc = scrollRef.current;
+    const header = headerRef.current;
+    const marker = sentinelRef.current;
+    if (!sc || !header || !marker) return;
+
+    const previous = lastJournal.current;
+    if (!previous || previous.context !== context || previous.today !== todayStr) {
+      scrollToToday();
+    } else if (firstDay < previous.firstDay) {
+      const anchor = dayRefs.current.get(previous.firstDay);
+      // 이전 첫 날짜 앞에 붙은 높이만 더한다. 응답을 기다리는 동안의 스크롤도 그대로 반영된다.
+      if (anchor) sc.scrollTop += anchor.getBoundingClientRect().top - marker.getBoundingClientRect().bottom;
+    }
+    lastJournal.current = { context, today: todayStr, firstDay };
+  }, [context, view, loading, focusOnly, todayStr, firstDay, scrollToToday]);
 
   // 공간별 필터: 날짜 섹션은 그대로 두고 항목만 현재 공간(업무/일상)으로 거른다.
   const visibleDays = useMemo(
@@ -165,35 +229,63 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   );
   useReminders(allOpen, handleFired);
 
-  async function handleAdd() {
-    const id = await add(context);
-    if (id) setFocusId(id);
+  async function addAndFocus(afterId?: string) {
+    if (addPending.current.has(context)) return;
+    addPending.current.add(context);
+    const request = ++focusRequest.current;
+    try {
+      const id = await add(context, afterId);
+      // 저장 중 오늘로 이동하거나 공간을 바꾸면 이전 입력이 초점을 되가져가지 않는다.
+      if (id && request === focusRequest.current) {
+        // 새 할 일은 전체 목록에서 바로 편집할 수 있게 한다.
+        setFocusOnlyScope(null);
+        setFocusId(id);
+      }
+    } finally {
+      addPending.current.delete(context);
+    }
   }
 
-  /** 편집 중 Enter — 방금 적던 항목 바로 아래에 새 항목을 만들고 포커스를 넘긴다. */
-  async function handleEnter(afterId: string) {
-    const id = await add(context, afterId);
-    if (id) setFocusId(id);
+  function handleAdd() {
+    void addAndFocus();
   }
 
   /** 빈 항목에서 Backspace — 항목을 지우고 위 항목 끝으로 커서를 옮긴다. */
   function handleEmptyBackspace(id: string, prevId: string | undefined) {
+    focusRequest.current += 1;
     void remove(id);
-    if (prevId) setFocusId(prevId);
+    setFocusId(prevId ?? null);
   }
 
   if (loading) return <LoadingScreen />;
 
+  const searchAction = view === 'todos'
+    ? (
+      <QuickFind
+        key={`${user.id}:${context}`}
+        context={context}
+        items={todayOpen}
+        narrow={narrow}
+        onOpen={clearEditorFocusRequest}
+        onChoose={(id) => {
+          if (focusOnly && !todayFocusIds.has(id)) setFocusOnlyScope(null);
+        }}
+      />
+    )
+    : null;
+
   return (
     <div
       ref={scrollRef}
-      className="relative h-dvh overflow-y-auto overscroll-contain bg-background font-sans text-foreground"
+      className="relative h-dvh overflow-y-auto overscroll-contain max-sm:scroll-pb-[calc(var(--sab)+4rem)] bg-background font-sans text-foreground"
+      style={view === 'todos' ? { overflowAnchor: 'none' } : undefined}
     >
       <SideNav
         context={context}
-        setContext={setContext}
+        setContext={handleContextChange}
         view={view}
-        setView={setView}
+        setView={handleViewChange}
+        searchAction={narrow ? null : searchAction}
         theme={theme}
         setTheme={setTheme}
         onLogout={onLogout}
@@ -213,7 +305,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       {/* 노치·다이나믹 아일랜드는 sticky top-0 요소를 그대로 덮는다 — 감싸는 쪽에 여백을 줘도
           스크롤하면 다시 0 에 붙으므로, 붙는 요소 자체가 --sat 를 안고 있어야 한다.
           업데이트 배너까지 한 덩어리로 묶는 이유도 같다 — 따로 두면 배너가 아일랜드 밑에 깔린다. */}
-      <div className="sticky top-0 z-20 bg-background pt-[var(--sat)]">
+      <div ref={headerRef} className="sticky top-0 z-20 bg-background pt-[var(--sat)]">
         {/* 타이틀바를 없앤 창에서 본문 쪽 상단을 비워 LNB 의 신호등 자리와 눈높이를 맞춘다.
             여기도 창을 끌 수 있어야 한다. 웹·Windows 에서는 --titlebar 가 0 이다. */}
         <div data-tauri-drag-region className="h-[var(--titlebar)]" />
@@ -247,7 +339,8 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
 
         <MobileTopBar
           context={context}
-          setContext={setContext}
+          setContext={handleContextChange}
+          searchAction={narrow ? searchAction : null}
           theme={theme}
           setTheme={setTheme}
           onLogout={onLogout}
@@ -259,6 +352,25 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
           zoomApi={zoomApi}
           autostart={autostart}
         />
+        {view === 'todos' && (
+          <div className="border-b border-border">
+            <div className="mx-auto flex max-w-2xl justify-end gap-2 px-6 py-1">
+              <Button onClick={handleToday}>오늘로</Button>
+              <Button onClick={handleTodayFocus} selected={focusOnly} aria-pressed={focusOnly}>
+                오늘 집중
+              </Button>
+              <Button onClick={handleAdd}>할 일 추가</Button>
+            </div>
+            <div role="status" className="mx-auto max-w-2xl px-6 text-xs text-destructive">
+              {focusStorageError === 'toggle' && (
+                <p className="py-1">집중 선택을 저장하지 못했어요. 다시 시도해 주세요.</p>
+              )}
+              {focusStorageError === 'cleanup' && (
+                <p className="py-1">이 기기에 저장한 집중 선택을 정리하지 못했어요.</p>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 좁은 화면에서는 하단 탭바가 본문 마지막 줄을 덮는다 — 탭바 높이 + 홈 인디케이터만큼 비운다.
@@ -271,21 +383,41 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       {view === 'calendar' ? (
         <CalendarView userId={user.id} context={context} />
       ) : view === 'personal' ? (
-        <PersonalInfoView {...personal} />
+        <PersonalInfoView key={user.id} scope={context} {...personal} />
       ) : (
       <div className="flex flex-col">
-        <div ref={sentinelRef} className="h-px" />
-        {visibleDays.map((section) => (
+        {!focusOnly && (
+          <>
+            <div className="flex h-8 items-center gap-2 text-xs text-muted-foreground">
+              {loadingHistory && <span role="status">과거 기록 불러오는 중…</span>}
+              {historyError && (
+                <>
+                  <span role="status">과거 기록을 불러오지 못했어요.</span>
+                  <button type="button" className="text-foreground underline" onClick={() => void loadMore()}>
+                    다시 시도
+                  </button>
+                </>
+              )}
+            </div>
+            <div ref={sentinelRef} className="h-px" />
+          </>
+        )}
+        {visibleDays.filter((section) => !focusOnly || section.dateStr === todayStr).map((section) => (
             <DaySection
-              key={section.dateStr}
+              // 자정에도 오늘 섹션의 편집기와 마감 목록 상태를 이어간다.
+              key={section.dateStr === todayStr ? 'today' : section.dateStr}
               ref={(el) => {
                 if (el) dayRefs.current.set(section.dateStr, el);
                 else dayRefs.current.delete(section.dateStr);
               }}
+              headingRef={section.dateStr === todayStr ? todayHeadingRef : undefined}
               section={section}
               isToday={section.dateStr === todayStr}
               todayStr={todayStr}
               focusId={focusId}
+              todayFocus={section.dateStr === todayStr
+                ? { ids: todayFocusIds, only: focusOnly, onToggle: toggleFocus }
+                : undefined}
               onAdd={handleAdd}
               onToggle={toggle}
               onDelete={remove}
@@ -294,7 +426,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
               onRemind={setReminder}
               onDue={setDue}
               onRepeat={setRepeat}
-              onEnter={handleEnter}
+              onEnter={addAndFocus}
               onEmptyBackspace={handleEmptyBackspace}
             />
         ))}
@@ -303,7 +435,7 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
       </main>
       </div>
 
-      <MobileTabBar view={view} setView={setView} />
+      <MobileTabBar view={view} setView={handleViewChange} />
     </div>
   );
 }
