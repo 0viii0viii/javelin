@@ -1,3 +1,4 @@
+import { todoPage } from './todo-page-fixture.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium, expect } from '@playwright/test';
@@ -96,9 +97,6 @@ async function openApp(t, { narrow = false, empty = false, holdHistory = false }
     const rowId = params.get('id')?.slice(3);
     switch (request.method()) {
       case 'GET': {
-        const done = params.get('done') === 'eq.true';
-        records = records.filter((row) => row.done === done);
-        if (done) records.sort((a, b) => a.completed_at.localeCompare(b.completed_at));
         const category = params.get('category')?.slice(3);
         if (category) {
           historyQueries.push({ account, category, bounds: params.getAll('completed_at') });
@@ -106,13 +104,7 @@ async function openApp(t, { narrow = false, empty = false, holdHistory = false }
           records = records.filter((row) => row.category === category)
             .sort((a, b) => a.id.localeCompare(b.id));
         }
-        for (const bound of params.getAll('completed_at')) {
-          if (bound.startsWith('gte.')) records = records.filter((row) => row.completed_at >= bound.slice(4));
-          if (bound.startsWith('lt.')) records = records.filter((row) => row.completed_at < bound.slice(3));
-        }
-        if (rowId) records = records.filter((row) => row.id > rowId);
-        if (params.has('limit')) records = records.slice(0, Number(params.get('limit')));
-        return json(records);
+        return json(todoPage(records, params));
       }
       case 'PATCH': {
         const patch = request.postDataJSON();
@@ -193,6 +185,34 @@ test('제목과 체크리스트를 검색하고 키보드로 같은 제목의 �
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(trigger).toBeFocused();
+});
+
+test('집중 보기에서 검색 취소는 필터를 유지하고 미선택 원본으로 이동하면 전체 목록을 복원한다', async (t) => {
+  const { page, trigger, dialog, input, results } = await openApp(t);
+  const focusView = page.getByRole('button', { name: '오늘 집중', exact: true });
+  const selected = page.locator('#todo-same-a');
+  const hidden = page.locator('#todo-same-b');
+  await selected.getByRole('button', { name: '집중 항목' }).click();
+  await focusView.click();
+  await expect(hidden).toHaveCount(0);
+
+  await trigger.click();
+  await input.fill('동일 제목');
+  await expect(results.getByRole('button', { name: /동일 제목/ })).toHaveCount(2);
+  await page.keyboard.press('Escape');
+  await expect(trigger).toBeFocused();
+  await expect(focusView).toHaveAttribute('aria-pressed', 'true');
+  await expect(hidden).toHaveCount(0);
+
+  await trigger.click();
+  await input.fill('Beta');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(focusView).toHaveAttribute('aria-pressed', 'false');
+  await expect(hidden).toBeFocused();
+  await expect(selected.getByRole('button', { name: '집중 항목' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(hidden.getByRole('button', { name: '집중 항목' })).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('320px 화면에서 검색 시트가 넘치지 않고 터치 후 원본에 포커스한다', async (t) => {

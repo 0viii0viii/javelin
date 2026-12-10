@@ -58,8 +58,9 @@ async function readCompleted(from: string, signal: AbortSignal, before?: string)
       .limit(QUERY_PAGE_SIZE)
       .abortSignal(signal)
       .throwOnError();
-    rows.push(...(data as Todo[]));
-    if (data.length < QUERY_PAGE_SIZE) return rows;
+    // 서버가 요청한 limit보다 적게 반환해도 다음 커서가 있을 수 있다.
+    if (data.length === 0) return rows;
+    rows.push(...data);
   }
 }
 

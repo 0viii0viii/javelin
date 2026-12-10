@@ -260,7 +260,18 @@ export function TodoApp({ user, onLogout, theme, setTheme }: Props) {
   if (loading) return <LoadingScreen />;
 
   const searchAction = view === 'todos'
-    ? <QuickFind key={`${user.id}:${context}`} context={context} items={todayOpen} narrow={narrow} onOpen={clearEditorFocusRequest} />
+    ? (
+      <QuickFind
+        key={`${user.id}:${context}`}
+        context={context}
+        items={todayOpen}
+        narrow={narrow}
+        onOpen={clearEditorFocusRequest}
+        onChoose={(id) => {
+          if (focusOnly && !todayFocusIds.has(id)) setFocusOnlyScope(null);
+        }}
+      />
+    )
     : null;
 
   return (

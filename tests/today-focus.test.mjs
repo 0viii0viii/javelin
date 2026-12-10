@@ -1,3 +1,4 @@
+import { todoPage } from './todo-page-fixture.mjs';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { chromium, expect } from '@playwright/test';
@@ -109,22 +110,7 @@ async function openApp(t, { mobile = false } = {}) {
     if (method === 'GET' && url.pathname === '/rest/v1/personal_info_keys') return reply([]);
     if (method === 'GET' && url.pathname === '/rest/v1/todos') {
       if (failReads) return reply({ message: 'Synthetic read failure' }, 500);
-      const done = url.searchParams.get('done') === 'eq.true';
-      let filtered = tasks.filter((task) => task.done === done);
-      if (done) return reply(filtered.sort((a, b) => a.completed_at.localeCompare(b.completed_at)));
-      const order = url.searchParams.get('order');
-      const cursor = url.searchParams.get('or');
-      if (cursor) {
-        const match = /^\(created_at\.gt\.([^,]+),and\(created_at\.eq\.\1,id\.gt\.([^)]+)\)\)$/.exec(cursor);
-        assert.ok(match, `unexpected incomplete cursor: ${cursor}`);
-        const [, date, id] = match;
-        filtered = filtered.filter((task) => task.created_at > date || (task.created_at === date && task.id > id));
-      }
-      filtered.sort(order.startsWith('sort_order')
-        ? (a, b) => a.sort_order - b.sort_order
-        : (a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
-      const requested = Number(url.searchParams.get('limit') ?? Infinity);
-      return reply(filtered.slice(0, Math.min(requested, pageLimit)));
+      return reply(todoPage(tasks, url.searchParams, pageLimit));
     }
     if (method === 'POST' && url.pathname === '/rest/v1/rpc/set_todo_completion') {
       const body = request.postDataJSON();

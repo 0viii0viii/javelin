@@ -13,11 +13,9 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "test:cards": "node --test tests/personal-cards.test.mjs",
-<<<<<<< HEAD
-    "test:quick-due": "node --test tests/quick-due.test.mjs"
-=======
-    "test:focus": "node --test tests/today-focus.test.mjs"
->>>>>>> 3e1a53680d6a1e678a11cb0b49f1078d9cc2d387
+    "test:quick-due": "node --test tests/quick-due.test.mjs",
+    "test:focus": "node --test tests/today-focus.test.mjs",
+    "test:quick-find": "node --test tests/quick-find.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

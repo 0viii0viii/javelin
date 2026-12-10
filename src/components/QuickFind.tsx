@@ -12,6 +12,7 @@ interface Props {
   items: TodoView[];
   narrow: boolean;
   onOpen: () => void;
+  onChoose: (id: string) => void;
 }
 
 function IncompleteSearch({ items, needle, resultsRef, onChoose }: {
@@ -73,7 +74,7 @@ function IncompleteSearch({ items, needle, resultsRef, onChoose }: {
   );
 }
 
-export function QuickFind({ context, items, narrow, onOpen }: Props) {
+export function QuickFind({ context, items, narrow, onOpen, onChoose }: Props) {
   const [open, setOpen] = useState(false);
   const [completed, setCompleted] = useState(false);
   const [query, setQuery] = useState('');
@@ -119,6 +120,7 @@ export function QuickFind({ context, items, narrow, onOpen }: Props) {
   function choose(id: string) {
     if (!open) return;
     destination.current = id;
+    onChoose(id);
     setOpen(false);
   }
 
